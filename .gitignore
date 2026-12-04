@@ -1,0 +1,82 @@
+# ============================
+# Secrets & Environment Files
+# ============================
+.env
+.env.*
+!.env.example
+!**/.env.example
+*.pem
+*.key
+*.crt
+*credentials*.json
+*secret*.json
+service-account*.json
+
+# ============================
+# Python
+# ============================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+.Python
+.venv/
+venv/
+ENV/
+env/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+dist/
+build/
+
+# ============================
+# Node / Angular / Frontend
+# ============================
+node_modules/
+frontend/.angular/
+frontend/dist/
+frontend/out-tsc/
+frontend/tmp/
+frontend/coverage/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# ============================
+# Database dumps & private backups
+# ============================
+database/backups/*
+!database/backups/.gitkeep
+database/source/*.sql
+database/source/*.dump
+database/source/*.backup
+database/source/*.csv
+database/source/*.json
+*.dump
+*.bak
+*.sqlite3
+
+# ============================
+# Prolog temporary / compiled
+# ============================
+*.qlf
+
+# ============================
+# OS & Editors
+# ============================
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.log
+*.tmp
+*.swp
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+.vercel/
+**/supabase/.temp/

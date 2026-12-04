@@ -1,0 +1,66 @@
+.admin {
+  display: grid;
+  gap: 1rem;
+}
+header,
+nav,
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+header {
+  justify-content: space-between;
+}
+h1,
+h2,
+h3 {
+  margin: 0 0 0.5rem;
+}
+.panel {
+  padding: 1rem;
+}
+.stats,
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 0.75rem;
+  align-items: end;
+}
+.stats strong {
+  display: block;
+  color: var(--accent-hover);
+  font-size: 1.75rem;
+}
+label {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.85rem;
+}
+label.check {
+  display: flex;
+  align-items: center;
+  min-height: 2.5rem;
+}
+.editor {
+  display: grid;
+  gap: 0.85rem;
+}
+.editor > button {
+  justify-self: start;
+}
+.table-wrap {
+  overflow: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+td,
+th {
+  padding: 0.65rem;
+  border-bottom: 1px solid var(--border-divider);
+  text-align: left;
+}

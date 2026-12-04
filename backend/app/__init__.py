@@ -1,0 +1,1 @@
+"""SmartPC backend application package."""

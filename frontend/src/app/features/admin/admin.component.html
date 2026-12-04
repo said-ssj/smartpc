@@ -1,0 +1,416 @@
+<section class="admin">
+  <header>
+    <h1>Panel administrativo</h1>
+    <a routerLink="/">Volver a SmartPC</a>
+  </header>
+  @if (error()) {
+    <p class="alert alert--error" role="alert">{{ error() }}</p>
+  }
+  @if (notice()) {
+    <p role="status">{{ notice() }}</p>
+  }
+  @if (!allowed()) {
+    @if (busy()) {
+      <p>Comprobando acceso…</p>
+    } @else {
+      <a class="btn" routerLink="/cuenta">Ir a mi cuenta</a>
+    }
+  } @else {
+    <nav aria-label="Administración">
+      @for (section of sections; track section.key) {
+        <button
+          type="button"
+          class="btn"
+          [class.btn--secondary]="tab !== section.key"
+          [disabled]="busy()"
+          (click)="select(section.key)"
+        >
+          {{ section.title }}
+        </button>
+      }
+    </nav>
+    @if (busy()) {
+      <p role="status">Cargando…</p>
+    }
+    @switch (tab) {
+      @case ('dashboard') {
+        <div class="stats">
+          <article class="panel">
+            <strong>{{ counts.active }}</strong>Productos activos
+          </article>
+          <article class="panel">
+            <strong>{{ counts.review }}</strong>Por verificar
+          </article>
+          <article class="panel">
+            <strong>{{ counts.no_image }}</strong>Sin imagen registrada
+          </article>
+        </div>
+        <section class="panel">
+          <h2>Productos activos por categoría</h2>
+          <ul>
+            @for (row of categoryRows; track row[0]) {
+              <li>{{ row[0] }} · {{ row[1] }}</li>
+            }
+          </ul>
+        </section>
+      }
+      @case ('products') {
+        <form class="panel fields" (ngSubmit)="reload()">
+          <label
+            >Buscar<input name="q" [(ngModel)]="q" maxlength="120" placeholder="Nombre o SKU"
+          /></label>
+          <label
+            >Categoría<select name="category" [(ngModel)]="category">
+              <option value="">Todas</option>
+              @for (c of catalog.categories; track c.id) {
+                <option [value]="c.id">{{ c.nombre }}</option>
+              }
+            </select></label
+          >
+          <label
+            >Marca<select name="brand" [(ngModel)]="brand">
+              <option value="">Todas</option>
+              @for (b of catalog.brands; track b.id) {
+                <option [value]="b.id">{{ b.nombre }}</option>
+              }
+            </select></label
+          >
+          <label
+            >Estado<select name="active" [(ngModel)]="active">
+              <option value="">Todos</option>
+              <option value="true">Activos</option>
+              <option value="false">Inactivos</option>
+            </select></label
+          >
+          <button class="btn" [disabled]="busy()">Buscar</button>
+          <button
+            type="button"
+            class="btn btn--secondary"
+            [disabled]="busy()"
+            (click)="editProduct()"
+          >
+            Nuevo producto
+          </button>
+        </form>
+        @if (product; as item) {
+          <form #productForm="ngForm" class="panel editor" (ngSubmit)="saveProduct()">
+            <h2>{{ item.id ? 'Editar producto' : 'Nuevo producto' }}</h2>
+            <div class="fields">
+              <label
+                >Nombre<input name="nombre" [(ngModel)]="item.nombre" required maxlength="300"
+              /></label>
+              <label>SKU<input name="sku" [(ngModel)]="item.sku" required maxlength="120" /></label>
+              <label
+                >Marca<select name="marca" [(ngModel)]="item.marca_id">
+                  <option [ngValue]="null">Sin marca</option>
+                  @for (b of catalog.brands; track b.id) {
+                    <option [value]="b.id">{{ b.nombre }}</option>
+                  }
+                </select></label
+              >
+              <label
+                >Categoría<select name="cat" [(ngModel)]="item.categoria_id" required>
+                  <option value="">Elige una</option>
+                  @for (c of catalog.categories; track c.id) {
+                    <option [value]="c.id">{{ c.nombre }}</option>
+                  }
+                </select></label
+              >
+              <label
+                >Tipo<select name="type" [(ngModel)]="item.tipo_id" required>
+                  <option value="">Elige uno</option>
+                  @for (t of catalog.types; track t.id) {
+                    <option [value]="t.id">{{ t.nombre }}</option>
+                  }
+                </select></label
+              >
+              <label
+                >Precio referencial (PEN)<input
+                  name="price"
+                  [(ngModel)]="item.precio_base"
+                  required
+                  inputmode="decimal"
+              /></label>
+              <label
+                >Imagen (URL HTTPS)<input name="image" [(ngModel)]="item.imagen_url" type="url"
+              /></label>
+              <label
+                >Estado de la ficha
+                <select name="review" [(ngModel)]="item.estado">
+                  <option>Por verificar</option>
+                  <option>Verificada</option>
+                  <option>Sin ficha</option>
+                </select>
+              </label>
+              @if (item.estado === 'Verificada') {
+                <label
+                  >Fuente de verificación (HTTPS)<input
+                    name="source"
+                    type="url"
+                    [(ngModel)]="item.fuente_verificacion"
+                    required
+                /></label>
+              }
+              <label class="check"
+                ><input name="enabled" type="checkbox" [(ngModel)]="item.activo" /> Activo</label
+              >
+            </div>
+            @if (productCategory; as category) {
+              <h3>Ficha técnica {{ category.rol ? '· ' + category.rol : '' }}</h3>
+              <p>
+                Completa los datos que puedas respaldar. La revisión de la ficha se registra en el
+                panel y la compatibilidad se evalúa al armar la PC.
+              </p>
+              <div class="fields">
+                @for (spec of category.specs; track spec.code) {
+                  <label
+                    >{{ spec.label }} {{ spec.unit ? '(' + spec.unit + ')' : '' }}
+                    @if (spec.type === 'BOOLEANO') {
+                      <select [name]="spec.code" [(ngModel)]="item.specs[spec.code]">
+                        <option [ngValue]="null">Sin dato</option>
+                        <option [ngValue]="true">Sí</option>
+                        <option [ngValue]="false">No</option>
+                      </select>
+                    } @else {
+                      <input
+                        [name]="spec.code"
+                        [(ngModel)]="item.specs[spec.code]"
+                        [attr.inputmode]="spec.type === 'NUMERO' ? 'decimal' : null"
+                        maxlength="500"
+                      />
+                    }
+                  </label>
+                }
+              </div>
+            }
+            <button class="btn" [disabled]="busy() || productForm.invalid">Guardar producto</button>
+            <button type="button" class="btn btn--secondary" (click)="product = null">
+              Cancelar
+            </button>
+          </form>
+        }
+        <div class="panel table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Producto</th>
+                <th>SKU</th>
+                <th>Precio</th>
+                <th>Ficha</th>
+                <th>Estado</th>
+                <th>Acción</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (item of products; track item.id) {
+                <tr>
+                  <td>{{ item.nombre }}</td>
+                  <td>{{ item.sku }}</td>
+                  <td>S/ {{ item.precio_base }}</td>
+                  <td>{{ item.estado }}</td>
+                  <td>{{ item.activo ? 'Activo' : 'Inactivo' }}</td>
+                  <td>
+                    <button class="btn btn--secondary" (click)="editProduct(item)">Editar</button>
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="6">No hay productos para estos filtros.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <div class="actions">
+          <button
+            class="btn btn--secondary"
+            [disabled]="busy() || page <= 1"
+            (click)="reload(page - 1)"
+          >
+            Anterior
+          </button>
+          <span>Página {{ page }} · {{ total }} productos</span>
+          <button
+            class="btn btn--secondary"
+            [disabled]="busy() || page * 20 >= total"
+            (click)="reload(page + 1)"
+          >
+            Siguiente
+          </button>
+        </div>
+      }
+      @case ('profiles') {
+        <button class="btn" [disabled]="busy()" (click)="editProfile()">Nuevo perfil</button>
+        @if (profile; as item) {
+          <form class="panel editor" #profileForm="ngForm" (ngSubmit)="saveProfile()">
+            <h2>{{ item.id ? 'Editar perfil' : 'Nuevo perfil' }}</h2>
+            <div class="fields">
+              <label>Nombre<input name="name" [(ngModel)]="item.nombre" required /></label>
+              <label>Código<input name="code" [(ngModel)]="item.codigo" required /></label>
+              <label
+                >Familia<select name="family" [(ngModel)]="item.familia_id" required>
+                  <option value="">Elige una</option>
+                  @for (f of catalog.families; track f.id) {
+                    <option [value]="f.id">{{ f.nombre }}</option>
+                  }
+                </select></label
+              >
+              <label>Descripción<input name="description" [(ngModel)]="item.descripcion" /></label>
+              <label
+                >RAM mínima (GB)<input
+                  name="ram"
+                  type="number"
+                  min="1"
+                  [(ngModel)]="item.ram_minima_gb"
+                  required
+              /></label>
+              <label
+                >Presupuesto mínimo (S/)<input
+                  name="min"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  [(ngModel)]="item.presupuesto_sugerido_min"
+              /></label>
+              <label
+                >Presupuesto máximo (S/)<input
+                  name="max"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  [(ngModel)]="item.presupuesto_sugerido_max"
+              /></label>
+              <label class="check"
+                ><input name="gpu" type="checkbox" [(ngModel)]="item.requiere_gpu_dedicada" /> GPU
+                dedicada obligatoria</label
+              >
+              <label class="check"
+                ><input name="active" type="checkbox" [(ngModel)]="item.activo" /> Activo</label
+              >
+            </div>
+            <h3>Reglas de reparto</h3>
+            @for (rule of item.reglas; track rule; let i = $index) {
+              <div class="fields">
+                <label
+                  >Rol<select [name]="'role' + i" [(ngModel)]="rule.tipo_componente_codigo">
+                    @for (role of roles; track role) {
+                      <option [value]="role">{{ role }}</option>
+                    }
+                  </select></label
+                >
+                <label
+                  >Mínimo %<input
+                    [name]="'l' + i"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.01"
+                    [(ngModel)]="rule.porcentaje_min"
+                /></label>
+                <label
+                  >Máximo %<input
+                    [name]="'h' + i"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.01"
+                    [(ngModel)]="rule.porcentaje_max"
+                /></label>
+                <label
+                  >Prioridad<input
+                    [name]="'p' + i"
+                    type="number"
+                    min="1"
+                    max="100"
+                    [(ngModel)]="rule.prioridad"
+                /></label>
+                <label class="check"
+                  ><input [name]="'required' + i" type="checkbox" [(ngModel)]="rule.obligatorio" />
+                  Obligatorio</label
+                >
+                <button type="button" class="btn btn--secondary" (click)="item.reglas.splice(i, 1)">
+                  Quitar regla
+                </button>
+              </div>
+            }
+            <button
+              type="button"
+              class="btn btn--secondary"
+              [disabled]="item.reglas.length >= 7"
+              (click)="addRule(item)"
+            >
+              Añadir regla
+            </button>
+            <button class="btn" [disabled]="busy() || profileForm.invalid">Guardar perfil</button>
+            <button type="button" class="btn btn--secondary" (click)="profile = null">
+              Cancelar
+            </button>
+          </form>
+        }
+        <div class="panel table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Perfil</th>
+                <th>RAM mínima</th>
+                <th>Estado</th>
+                <th>Acción</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (item of profiles; track item.id) {
+                <tr>
+                  <td>{{ item.nombre }}</td>
+                  <td>{{ item.ram_minima_gb }} GB</td>
+                  <td>{{ item.activo ? 'Activo' : 'Inactivo' }}</td>
+                  <td>
+                    <button class="btn btn--secondary" (click)="editProfile(item)">Editar</button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+      @case ('users') {
+        <div class="panel table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Correo</th>
+                <th>Rol</th>
+                <th>Confirmación</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (user of users; track user.email) {
+                <tr>
+                  <td>{{ user.email }}</td>
+                  <td>{{ user.role }}</td>
+                  <td>{{ user.confirmed ? 'Confirmado' : 'Pendiente' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <div class="actions">
+          <button
+            class="btn btn--secondary"
+            [disabled]="busy() || page <= 1"
+            (click)="reload(page - 1)"
+          >
+            Anterior
+          </button>
+          <span>Página {{ page }}</span
+          ><button
+            class="btn btn--secondary"
+            [disabled]="busy() || !moreUsers"
+            (click)="reload(page + 1)"
+          >
+            Siguiente
+          </button>
+        </div>
+      }
+    }
+  }
+</section>

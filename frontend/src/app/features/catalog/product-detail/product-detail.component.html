@@ -1,0 +1,203 @@
+<section class="detail">
+  <nav class="detail__back" aria-label="Volver al catálogo">
+    <a routerLink="/catalogo" class="back-link">← Volver al catálogo</a>
+  </nav>
+
+  @if (state() === 'loading') {
+    <div class="card" role="status">
+      <p>Cargando detalle y ficha técnica del producto...</p>
+    </div>
+  } @else if (state() === 'unconfigured') {
+    <div class="card card--warning" role="status">
+      <h1>Base de datos no configurada</h1>
+      <p>{{ errorMessage() }}</p>
+    </div>
+  } @else if (state() === 'not_found') {
+    <div class="card">
+      <h1>Producto no encontrado</h1>
+      <p>{{ errorMessage() }}</p>
+      <a routerLink="/catalogo" class="btn-link">Explorar catálogo disponible</a>
+    </div>
+  } @else if (state() === 'error') {
+    <div class="card card--error" role="alert">
+      <h1>Error al cargar el producto</h1>
+      <p>{{ errorMessage() }}</p>
+    </div>
+  } @else if (product(); as prod) {
+    <div class="detail__top">
+      <section class="card gallery" aria-label="Galería de imágenes">
+        <div class="gallery__stage">
+          @if (activeImage(); as img) {
+            @if (!isImageBroken(img.id)) {
+              <img
+                [src]="img.url"
+                [alt]="img.texto_alternativo || prod.nombre"
+                (error)="markImageBroken(img.id)"
+              />
+            } @else {
+              <div class="gallery__unavailable" role="status">
+                <strong>Enlace de imagen no disponible</strong>
+                <span
+                  >Origen registrado: <code>{{ img.origen_url }}</code></span
+                >
+                <small>
+                  No se sustituye por una imagen genérica para evitar aparentar que corresponde al
+                  producto.
+                </small>
+              </div>
+            }
+          } @else {
+            <div class="gallery__unavailable">
+              <strong>Sin imágenes registradas</strong>
+            </div>
+          }
+        </div>
+
+        @if (activeImage(); as currentImg) {
+          @if (currentImg.aviso_url) {
+            <p class="gallery__notice">{{ currentImg.aviso_url }}</p>
+          }
+        }
+
+        @if (prod.galeria.length > 1) {
+          <div class="gallery__thumbs" role="list">
+            @for (img of prod.galeria; track img.id; let idx = $index) {
+              <button
+                type="button"
+                class="thumb"
+                [class.thumb--active]="idx === selectedImageIndex()"
+                (click)="selectImage(idx)"
+                [attr.aria-label]="'Ver imagen ' + (idx + 1)"
+              >
+                @if (!isImageBroken(img.id)) {
+                  <img
+                    [src]="img.url"
+                    [alt]="img.texto_alternativo || prod.nombre"
+                    (error)="markImageBroken(img.id)"
+                  />
+                } @else {
+                  <span class="thumb__broken">N/D</span>
+                }
+              </button>
+            }
+          </div>
+        }
+      </section>
+
+      <section class="card summary">
+        <div class="summary__badges">
+          <span class="pill">{{ prod.categoria.nombre }}</span>
+          @if (prod.categoria.rol_configurador; as roleTag) {
+            <span class="pill pill--role">Rol PC: {{ roleTag }}</span>
+          } @else {
+            <span class="pill">Periférico / Catálogo</span>
+          }
+        </div>
+
+        <h1 class="summary__title">{{ prod.nombre }}</h1>
+
+        <dl class="summary__meta">
+          <div>
+            <dt>SKU</dt>
+            <dd>
+              <code>{{ prod.sku }}</code>
+            </dd>
+          </div>
+          @if (prod.marca) {
+            <div>
+              <dt>Marca</dt>
+              <dd>{{ prod.marca.nombre }}</dd>
+            </div>
+          }
+          <div>
+            <dt>Tipo</dt>
+            <dd>{{ prod.tipo_codigo }}</dd>
+          </div>
+        </dl>
+
+        <div class="summary__price-box">
+          <span class="summary__price">{{ prod.moneda_referencia }} {{ prod.precio_base }}</span>
+          <span class="summary__currency-note">
+            Precio referencial contractual ({{ prod.moneda_referencia }}). SmartPC no incluye
+            carrito ni compra comercial.
+          </span>
+        </div>
+
+        @if (prod.descripcion) {
+          <div class="summary__description">
+            <h2>Descripción</h2>
+            <p>{{ prod.descripcion }}</p>
+          </div>
+        }
+      </section>
+    </div>
+
+    <section class="card sheet" aria-labelledby="sheet-heading">
+      <div class="sheet__header">
+        <div>
+          <h2 id="sheet-heading" class="sheet__title">Ficha técnica pública (EAV)</h2>
+          <p class="sheet__origin">
+            Origen de datos: <code>{{ prod.ficha_tecnica.origen_datos }}</code>
+          </p>
+        </div>
+
+        @if (prod.ficha_tecnica.estado_revision === 'POR_VERIFICAR') {
+          <app-status-badge label="Por verificar" tone="warning" />
+        } @else {
+          <app-status-badge label="Sin ficha técnica" tone="info" />
+        }
+      </div>
+
+      <p class="sheet__notice">
+        {{
+          prod.ficha_tecnica.estado_revision === 'POR_VERIFICAR'
+            ? 'Ficha comercial por verificar. No certifica compatibilidad.'
+            : 'Sin especificaciones registradas.'
+        }}
+      </p>
+
+      @if (prod.ficha_tecnica.atributos.length > 0) {
+        <div class="sheet__table-wrap">
+          <table class="sheet__table">
+            <thead>
+              <tr>
+                <th scope="col">Especificación</th>
+                <th scope="col">Valor</th>
+                <th scope="col">Observaciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (attr of prod.ficha_tecnica.atributos; track attr.codigo) {
+                <tr>
+                  <td>
+                    <strong>{{ attr.etiqueta }}</strong>
+                    @if (attr.tipo_metrica_potencia) {
+                      <div class="metric-tag">{{ attr.tipo_metrica_potencia }}</div>
+                    }
+                  </td>
+                  <td>{{ formatAttributeValue(attr) }}</td>
+                  <td>
+                    @if (attr.notas_conversion.length > 0) {
+                      <ul class="notes-list">
+                        @for (note of attr.notas_conversion; track note) {
+                          <li>{{ note }}</li>
+                        }
+                      </ul>
+                    } @else {
+                      <span class="muted">—</span>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <p class="sheet__empty">
+          No hay especificaciones técnicas públicas registradas para este producto. No se completan
+          campos con valores estimados ni inventados.
+        </p>
+      }
+    </section>
+  }
+</section>

@@ -1,0 +1,681 @@
+<section class="configurator" aria-labelledby="configurator-heading">
+  <header class="hero-band builder-hero">
+    <div class="builder-hero__inner">
+      <span class="hero-tag">Configurador inteligente</span>
+      <h1 id="configurator-heading">Construye tu PC ideal.</h1>
+      <p>
+        Selecciona tus componentes y verifica su compatibilidad.<br />Toma decisiones informadas
+        antes de armar tu computadora.
+      </p>
+    </div>
+  </header>
+
+  <section class="start-section" aria-labelledby="mode-heading">
+    <p class="eyebrow">01 / Modalidad</p>
+    <h2 id="mode-heading">¿Cómo quieres comenzar?</h2>
+    <div class="mode-grid">
+      <a class="mode-card" routerLink="/asesor"
+        ><span class="mode-card__number">01</span><app-hardware-icon kind="budget" />
+        <h3>Tengo mi presupuesto</h3>
+        <p>Configuración asistida por perfil</p>
+        <strong>Explorar <span aria-hidden="true">→</span></strong></a
+      >
+      <button
+        class="mode-card"
+        [class.mode-card--active]="mode() === 'manual'"
+        [attr.aria-pressed]="mode() === 'manual'"
+        (click)="chooseMode('manual')"
+      >
+        <span class="mode-card__number">02</span><app-hardware-icon kind="sliders" />
+        <h3>Yo elijo las piezas</h3>
+        <p>Armado manual guiado</p>
+        <strong>{{ mode() === 'manual' ? 'Seleccionado ✓' : 'Comenzar →' }}</strong>
+      </button>
+      <button
+        class="mode-card"
+        [class.mode-card--active]="mode() === 'component'"
+        [attr.aria-pressed]="mode() === 'component'"
+        (click)="chooseMode('component')"
+      >
+        <span class="mode-card__number">03</span><app-hardware-icon kind="CPU" />
+        <h3>Partir de un componente</h3>
+        <p>Elige una pieza y sigue tu armado</p>
+        <strong>{{ mode() === 'component' ? 'Seleccionado ✓' : 'Explorar →' }}</strong>
+      </button>
+    </div>
+  </section>
+
+  @if (transferNotice()) {
+    <p class="alert alert--info" role="status">{{ transferNotice() }}</p>
+  }
+  @if (selectionNotice()) {
+    <p class="alert alert--warning" role="status">{{ selectionNotice() }}</p>
+  }
+
+  <section #builder class="build-panel panel" aria-labelledby="build-heading">
+    <div class="build-heading">
+      <div>
+        <p class="eyebrow">02 / Configurador activo</p>
+        <h2 id="build-heading">
+          {{ mode() === 'manual' ? 'Armado manual guiado' : 'Tu PC, a partir de una pieza' }}
+        </h2>
+        <p>Elige cada pieza y revisa su compatibilidad en tiempo real.</p>
+      </div>
+      <span class="live-pill"
+        ><span aria-hidden="true">●</span>
+        {{
+          evaluationError()
+            ? 'Evaluación no disponible'
+            : evaluating()
+              ? 'Evaluando…'
+              : 'Evaluación automática'
+        }}</span
+      >
+    </div>
+    <div class="build-workspace">
+      <aside class="component-preview" aria-label="Vista previa del componente">
+        <div class="preview-card">
+          @if (focusedItem(); as item) {
+            <span class="preview-tag">Componente seleccionado</span>
+            <div class="preview-image">
+              @if (item.product.imagen_principal && !isImageBroken(item.product.id)) {
+                <img
+                  [src]="item.product.imagen_principal.url"
+                  [alt]="item.product.nombre"
+                  (error)="markImageBroken(item.product.id)"
+                />
+              } @else {
+                <app-hardware-icon [kind]="item.role" /><small>Imagen no disponible</small>
+              }
+            </div>
+            <h3>{{ item.product.nombre }}</h3>
+            <p>{{ item.product.marca?.nombre }} · PEN {{ item.product.precio_base }}</p>
+            <a [routerLink]="['/catalogo', item.product.slug]" target="_blank" rel="noopener"
+              >Ver especificaciones ↗</a
+            >
+          } @else {
+            <span class="preview-tag">Tu próxima pieza</span>
+            <div class="preview-image preview-image--empty">
+              <app-hardware-icon [kind]="activeRole()" />
+            </div>
+            <h3>Todo empieza con una pieza.</h3>
+            <p>Selecciona un componente para conocer sus detalles.</p>
+            <button class="text-action" (click)="openRoleSelector(activeRole())">
+              Explorar componentes →
+            </button>
+          }
+        </div>
+        <div class="power-card">
+          <h3>Potencia del armado</h3>
+          @if (!evaluationStale() && evaluation()?.power_summary; as power) {
+            <div>
+              <span>{{
+                power.total_load_w === null
+                  ? 'Potencia registrada (parcial)'
+                  : 'Carga de referencia'
+              }}</span><strong>{{ power.total_load_w ?? power.known_load_w }} W</strong>
+            </div>
+            @if (power.psu_continuous_w) {
+              <p>Fuente seleccionada: {{ power.psu_continuous_w }} W continuos.</p>
+            }
+            @if (power.total_load_w === null) {
+              <p>
+                Faltan datos de
+                {{ power.missing_components.length + power.missing_roles.length }} componentes para
+                calcular el total.
+              </p>
+            }
+            <p>Suma de potencias publicadas; no es consumo medido.</p>
+            <button class="text-action" (click)="openDiagnostic()">Ver detalle →</button>
+          } @else {
+            <p>
+              {{
+                evaluating()
+                  ? 'Actualizando potencia…'
+                  : 'Selecciona componentes para ver su potencia.'
+              }}
+            </p>
+          }
+        </div>
+      </aside>
+
+      <div class="chosen-components">
+        <p class="eyebrow">Tu configuración</p>
+        <h3>Componentes elegidos</h3>
+        <ul class="role-list">
+          @for (slot of roleSlots; track slot.role) {
+            @let chosen = itemsForRole(slot.role);
+            <li
+              class="role-card"
+              [class.role-card--chosen]="chosen.length > 0"
+              [class.role-card--conflict]="roleHasConflict(slot.role)"
+              [attr.data-role]="slot.role"
+            >
+              <div class="role-row">
+                <span class="role-dot" aria-hidden="true"></span>
+                @if (chosen.length && !slot.multiItem) {
+                  <app-product-image
+                    [src]="chosen[0].product.imagen_principal?.url ?? null"
+                    [name]="chosen[0].product.nombre"
+                  />
+                } @else {
+                  <span class="role-placeholder" aria-hidden="true">—</span>
+                }
+                <span class="role-name">{{ slot.label }}</span>
+                @if (chosen.length === 0) {
+                  <span class="role-empty">{{
+                    slot.role === 'GPU' ? 'Opcional según tu procesador' : 'Sin seleccionar'
+                  }}</span>
+                } @else if (slot.multiItem) {
+                  <span class="role-summary"
+                    >{{ roleTotalUnits(slot.role) }} {{ slot.unitLabel
+                    }}{{ roleTotalUnits(slot.role) > 1 ? 's' : '' }} seleccionado(s)</span
+                  >
+                } @else {
+                  <button
+                    class="role-summary role-preview"
+                    [title]="chosen[0].product.nombre"
+                    [attr.aria-label]="'Vista previa de ' + chosen[0].product.nombre"
+                    (click)="previewId.set(chosen[0].product.id)"
+                  >
+                    {{ chosen[0].product.nombre }}
+                  </button>
+                }
+                <button
+                  class="text-action"
+                  (click)="openRoleSelector(slot.role)"
+                  [attr.aria-label]="(chosen.length ? 'Cambiar ' : 'Elegir ') + slot.role"
+                >
+                  {{ chosen.length ? (slot.multiItem ? '+ Agregar' : 'Cambiar') : '+ Agregar' }}
+                </button>
+                @if (chosen.length > 0 && !slot.multiItem) {
+                  <button
+                    class="remove-item inline-remove"
+                    (click)="removeItem(chosen[0].product.id)"
+                    [attr.aria-label]="'Quitar ' + chosen[0].product.nombre"
+                  >
+                    ×
+                  </button>
+                }
+              </div>
+              @if (chosen.length > 0) {
+                <ul class="chosen-list" [class.chosen-list--single]="!slot.multiItem">
+                  @for (item of chosen; track item.product.id) {
+                    <li class="chosen-item">
+                      <app-product-image
+                        [src]="item.product.imagen_principal?.url ?? null"
+                        [name]="item.product.nombre"
+                      />
+                      <button
+                        class="chosen-name"
+                        (click)="previewId.set(item.product.id)"
+                        [attr.aria-label]="'Vista previa de ' + item.product.nombre"
+                      >
+                        {{ item.product.nombre }}
+                      </button>
+                      @if (slot.multiItem) {
+                        <div
+                          class="qty-control"
+                          role="group"
+                          [attr.aria-label]="'Cantidad para ' + item.product.nombre"
+                        >
+                          <button
+                            (click)="updateQuantity(item.product.id, -1)"
+                            [disabled]="item.quantity <= 1"
+                            [attr.aria-label]="'Disminuir cantidad de ' + item.product.nombre"
+                          >
+                            −</button
+                          ><span
+                            >{{ item.quantity }} {{ slot.unitLabel
+                            }}{{ item.quantity > 1 ? 's' : '' }}</span
+                          ><button
+                            (click)="updateQuantity(item.product.id, 1)"
+                            [disabled]="roleTotalUnits(slot.role) >= slot.maxTotalUnits"
+                            [attr.aria-label]="'Aumentar cantidad de ' + item.product.nombre"
+                          >
+                            +
+                          </button>
+                        </div>
+                      }
+                      <button
+                        class="remove-item"
+                        (click)="removeItem(item.product.id)"
+                        [attr.aria-label]="'Quitar ' + item.product.nombre"
+                      >
+                        ×
+                      </button>
+                    </li>
+                  }
+                </ul>
+              }
+              @if (roleHasConflict(slot.role)) {
+                <span class="role-conflict-note"
+                  >Incompatibilidad detectada · revisa el diagnóstico</span
+                >
+              }
+            </li>
+          }
+        </ul>
+        <div class="build-footer">
+          <span>{{ completedRoles() }} de 7 categorías seleccionadas</span
+          ><button
+            class="text-action muted"
+            (click)="clearSelection()"
+            [disabled]="selectedItems().length === 0 && !appliedBudgetPen()"
+          >
+            Limpiar selección
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="summary-panel panel" aria-labelledby="summary-heading" aria-live="polite">
+    <p class="eyebrow">03 / Resultados</p>
+    <h2 id="summary-heading">Resumen de tu configuración</h2>
+    <div class="summary-grid">
+      <div>
+        <span>Costo referencial</span
+        ><strong>{{
+          evaluating() || evaluationStale()
+            ? 'Actualizando…'
+            : evaluation()
+              ? 'PEN ' + evaluation()!.pricing.total_pen
+              : 'Sin evaluar'
+        }}</strong
+        ><small>Precios del catálogo · no incluye servicios</small>
+      </div>
+      <div>
+        <span>Categorías completadas</span
+        ><strong class="accent-text">{{ completedRoles() }} de 7</strong
+        ><small>{{
+          !evaluationStale() && evaluation()?.is_complete
+            ? 'Selección completa según los datos disponibles'
+            : 'Continúa eligiendo tus componentes'
+        }}</small>
+      </div>
+      <div>
+        <span>Conflictos detectados</span
+        ><strong [class.danger-text]="conflictCount() > 0 && !evaluationStale()">{{
+          evaluating() || evaluationStale()
+            ? 'Evaluando…'
+            : !evaluation()
+              ? 'Pendiente'
+              : conflictCount() > 0
+                ? conflictCount() + ' detectado(s)'
+                : 'Sin conflictos detectados'
+        }}</strong
+        ><small>Una coincidencia no certifica compatibilidad</small>
+      </div>
+    </div>
+    @if (evaluationError(); as err) {
+      <div class="alert alert--error" role="alert">
+        <strong>No pudimos evaluar tu configuración.</strong>
+        <p>{{ err.message }}</p>
+        <details>
+          <summary>Detalle del error</summary>
+          <code>{{ err.code }}</code>
+        </details>
+        <button class="btn btn--secondary" (click)="retryEvaluation()">
+          Reintentar evaluación
+        </button>
+      </div>
+    }
+    @if (evaluationStale() && evaluation()) {
+      <p class="alert alert--info" role="status">
+        Pendiente de recalcular: los resultados anteriores no representan la selección actual.
+      </p>
+    }
+    <div class="summary-bottom">
+      <div class="summary-verdict">
+        @if (!evaluationStale() && evaluation(); as res) {
+          <app-status-badge
+            [label]="overallStatusLabel(res.overall_status)"
+            [tone]="overallStatusTone(res.overall_status)"
+          />
+          <p>
+            {{
+              res.overall_status === 'INCOMPATIBLE'
+                ? 'Revisa los componentes señalados antes de continuar.'
+                : res.overall_status === 'POR_VERIFICAR'
+                  ? 'No se detectaron conflictos con los datos disponibles. Falta confirmar fichas técnicas y BIOS.'
+                  : 'Revisa las condiciones antes de elegir.'
+            }}
+          </p>
+        } @else {
+          <p>Tu evaluación aparecerá al seleccionar una pieza.</p>
+        }
+      </div>
+      <button class="btn btn--primary" (click)="openDiagnostic()" [disabled]="!evaluation()">
+        Ver diagnóstico técnico <span aria-hidden="true">→</span>
+      </button>
+    </div>
+    <details class="budget-details">
+      <summary>
+        Mi presupuesto
+        <span>{{ appliedBudgetPen() ? 'PEN ' + appliedBudgetPen() : 'Opcional' }}</span>
+      </summary>
+      <form class="budget-form" (submit)="$event.preventDefault(); applyBudget()">
+        <label class="field" for="budget-pen-input"
+          >Presupuesto en soles peruanos (PEN)<input
+            id="budget-pen-input"
+            inputmode="decimal"
+            [formControl]="budgetControl"
+            (input)="onBudgetInputChange()"
+            placeholder="Ej. 3500.00" /></label
+        ><button class="btn btn--secondary" type="submit">Aplicar</button>
+      </form>
+      @if (budgetError()) {
+        <p class="field__error" role="alert">{{ budgetError() }}</p>
+      }
+      @if (!evaluationStale() && evaluation()?.pricing.budget_pen) {
+        <p>
+          {{
+            evaluation()!.pricing.within_budget
+              ? 'Dentro del presupuesto · margen PEN ' + evaluation()!.pricing.budget_delta_pen
+              : 'Excede el presupuesto en PEN ' + evaluation()!.pricing.budget_excess_pen
+          }}
+        </p>
+      }
+    </details>
+  </section>
+
+  <details
+    #diagnostic
+    class="technical-diagnostic panel"
+    [open]="diagnosticOpen()"
+    (toggle)="diagnosticOpen.set(diagnostic.open)"
+  >
+    <summary>
+      <span
+        ><span class="eyebrow">Entiende tu configuración</span
+        ><strong>Diagnóstico de compatibilidad</strong></span
+      ><span class="diagnostic-toggle" aria-hidden="true">+</span>
+    </summary>
+    @if (evaluation(); as res) {
+      <p class="diagnostic-scope">{{ res.evaluation_scope }} · Motor: {{ res.engine_mode }}</p>
+      <p><strong>Completitud:</strong> {{ res.completeness_note }}</p>
+      @if (evaluationStale()) {
+        <p class="alert alert--warning">
+          Evaluación anterior. Espera el resultado vigente antes de tomar decisiones.
+        </p>
+      }
+      @if (res.conditions.length > 0) {
+        <div class="alert alert--warning">
+          <h3>Condiciones que debes considerar</h3>
+          <ul>
+            @for (condition of res.conditions; track condition) {
+              <li>{{ condition }}</li>
+            }
+          </ul>
+        </div>
+      }
+      @if (res.selected_items.length > 0) {
+        <details class="price-details">
+          <summary>Desglose de componentes y precios</summary>
+          <ul class="pricing-breakdown">
+            @for (line of res.selected_items; track line.product_id) {
+              <li>
+                <span
+                  >{{ line.nombre }} ×{{ line.quantity }}
+                  @if (line.ram_kit_metadata; as kit) {
+                    <small>
+                      @if (kit.total_capacity_gb && kit.total_modules) {
+                        Total RAM: {{ kit.total_capacity_gb }} GB en
+                        {{ kit.total_modules }} módulo(s) ({{ kit.kit_capacity_gb }} GB /
+                        {{ kit.modules_per_kit }} mód. por kit)
+                      } @else {
+                        {{ kit.limitation_note }}
+                      }
+                    </small>
+                  }</span
+                ><strong>PEN {{ line.subtotal_pen }}</strong>
+              </li>
+            }
+          </ul>
+        </details>
+      }
+      <div class="rule-tabs" role="group" aria-label="Filtrar reglas por estado">
+        <button
+          [class.rule-tab--active]="ruleFilter() === 'ALL'"
+          [attr.aria-pressed]="ruleFilter() === 'ALL'"
+          (click)="setRuleFilter('ALL')"
+        >
+          Todas ({{ res.rules.length }})
+        </button>
+        <button
+          [class.rule-tab--active]="ruleFilter() === 'CONFLICTS'"
+          [attr.aria-pressed]="ruleFilter() === 'CONFLICTS'"
+          (click)="setRuleFilter('CONFLICTS')"
+        >
+          Conflictos ({{ conflictCount() }})
+        </button>
+        <button
+          [class.rule-tab--active]="ruleFilter() === 'CONDITIONAL'"
+          [attr.aria-pressed]="ruleFilter() === 'CONDITIONAL'"
+          (click)="setRuleFilter('CONDITIONAL')"
+        >
+          Condicionales ({{ conditionalCount() }})
+        </button>
+        <button
+          [class.rule-tab--active]="ruleFilter() === 'PENDING'"
+          [attr.aria-pressed]="ruleFilter() === 'PENDING'"
+          (click)="setRuleFilter('PENDING')"
+        >
+          Por verificar ({{ pendingCount() }})
+        </button>
+      </div>
+      <ul class="rule-list">
+        @for (rule of filteredRules(); track rule.rule_code) {
+          <li class="rule-item" [attr.data-rule-status]="rule.status">
+            <details>
+              <summary>
+                <strong>{{ ruleLabel(rule.rule_code) }}</strong><app-status-badge
+                  [label]="overallStatusLabel(rule.status)"
+                  [tone]="overallStatusTone(rule.status)"
+                />
+              </summary>
+              <p>{{ rule.explanation }}</p>
+              <p class="rule-meta">
+                {{ conclusionLabel(rule.logical_conclusion) }} ·
+                {{ evidenceLabel(rule.evidence_quality) }}
+              </p>
+              <small>{{ rule.rule_code }} · {{ rule.roles.join(' + ') }}</small>
+            </details>
+          </li>
+        } @empty {
+          <li class="state-box">No hay reglas en esta categoría.</li>
+        }
+      </ul>
+    } @else {
+      <p class="state-box">Elige al menos un componente para evaluar tu configuración.</p>
+      <button class="btn btn--secondary" (click)="retryEvaluation()">
+        Evaluar configuración actual
+      </button>
+    }
+  </details>
+
+  <details class="save-panel panel">
+    <summary>
+      <strong>Guarda tu configuración</strong
+      ><span>Continúa tu armado otro día <span aria-hidden="true">↗</span></span>
+    </summary>
+    @if (account.user(); as user) {
+      <p>
+        Guardado privado para {{ user.email }} ·
+        <a routerLink="/mis-configuraciones">Mis configuraciones</a>
+      </p>
+    } @else {
+      <p>
+        <a routerLink="/cuenta">Inicia sesión o crea tu cuenta</a> para guardar y recuperar tus
+        selecciones.
+      </p>
+    }
+    <div class="save-form">
+      <label class="field"
+        >Nombre de la configuración<input [formControl]="saveName" maxlength="100" /></label
+      ><button
+        class="btn btn--primary"
+        (click)="saveConfiguration()"
+        [disabled]="
+          saving() || selectedItems().length === 0 || evaluationStale() || !saveName.value.trim()
+        "
+      >
+        {{
+          saving()
+            ? 'Guardando…'
+            : savedId()
+              ? 'Actualizar configuración guardada'
+              : 'Guardar en mi cuenta'
+        }}
+      </button>
+    </div>
+    @if (saveMessage()) {
+      <p role="status">
+        {{ saveMessage() }} <a routerLink="/mis-configuraciones">Mis configuraciones</a>
+      </p>
+    }
+    @if (saveError()) {
+      <p role="alert">{{ saveError() }}</p>
+    }
+  </details>
+
+  <dialog
+    #picker
+    class="component-picker"
+    aria-labelledby="selector-heading"
+    (click)="pickerBackdrop($event)"
+  >
+    <div class="picker-header">
+      <div>
+        <p class="eyebrow">Encuentra tu siguiente pieza</p>
+        <h2 id="selector-heading">{{ activeRoleConfig().label }}</h2>
+        <p>
+          {{
+            selectorLoading()
+              ? 'Cargando catálogo…'
+              : selectorTotalItems() + ' componentes del catálogo'
+          }}
+        </p>
+      </div>
+      <button
+        class="picker-close"
+        aria-label="Cerrar selector de componentes"
+        (click)="closePicker()"
+      >
+        ×
+      </button>
+    </div>
+    <div class="picker-roles" role="group" aria-label="Tipo de componente">
+      @for (slot of roleSlots; track slot.role) {
+        <button
+          [class.active]="activeRole() === slot.role"
+          [attr.aria-pressed]="activeRole() === slot.role"
+          (click)="openRoleSelector(slot.role)"
+        >
+          <app-hardware-icon [kind]="slot.role" />{{ slot.role }}
+        </button>
+      }
+    </div>
+    <form class="selector-toolbar" (submit)="$event.preventDefault(); applySelectorFilters()">
+      <label class="field"
+        >Buscar en {{ activeRole()
+        }}<input
+          autofocus
+          type="search"
+          [formControl]="searchControl"
+          placeholder="Modelo, marca o SKU…" /></label
+      ><label class="field"
+        >Ordenar<select [formControl]="sortControl" (change)="applySelectorFilters()">
+          <option value="price_asc">Precio: menor a mayor</option>
+          <option value="price_desc">Precio: mayor a menor</option>
+          <option value="name_asc">Nombre: A–Z</option>
+          <option value="name_desc">Nombre: Z–A</option>
+        </select></label
+      ><button class="btn btn--primary" type="submit">Filtrar</button>
+    </form>
+    @if (selectorLoading()) {
+      <p class="state-box" role="status">Cargando componentes…</p>
+    } @else if (selectorError()) {
+      <p class="alert alert--error" role="alert">{{ selectorError() }}</p>
+    } @else {
+      <p class="panel__caption">
+        Las piezas con incompatibilidad confirmada se ocultan. «Por verificar» indica que faltan
+        datos o revisión técnica.
+      </p>
+      @if (hiddenIncompatibleCount() > 0) {
+        <p class="panel__caption">
+          {{ hiddenIncompatibleCount() }} opciones incompatibles ocultas.
+        </p>
+      }
+      <ul class="catalog-pick-list">
+        @for (product of selectorProducts(); track product.id) {
+          <li class="pick-card">
+            <div class="pick-card__media">
+              @if (product.imagen_principal && !isImageBroken(product.id)) {
+                <img
+                  [src]="product.imagen_principal.url"
+                  [alt]="product.imagen_principal.texto_alternativo || product.nombre"
+                  loading="lazy"
+                  (error)="markImageBroken(product.id)"
+                />
+              } @else {
+                <app-hardware-icon [kind]="activeRole()" /><small>Imagen no disponible</small>
+              }
+            </div>
+            <div class="pick-card__body">
+              <small>{{ product.marca?.nombre }} · {{ product.sku }}</small>
+              <h3>{{ product.nombre }}</h3>
+              <p class="pick-price">PEN {{ product.precio_base }}</p>
+              <span class="pill pill--verification">{{
+                product.compatibility_status === 'CONDICIONAL'
+                  ? 'Con condiciones · Revisa el diagnóstico'
+                  : product.estado_revision_tecnica === 'SIN_FICHA'
+                    ? 'Sin ficha técnica'
+                    : 'Ficha comercial · Por verificar'
+              }}</span>
+              <div class="pick-actions">
+                <button class="btn btn--primary" (click)="selectProduct(product)">
+                  {{
+                    isProductSelected(product.id)
+                      ? activeRoleConfig().multiItem
+                        ? 'Agregar otro ' + activeRoleConfig().unitLabel
+                        : 'Seleccionado'
+                      : 'Seleccionar'
+                  }}</button><a
+                  [routerLink]="['/catalogo', product.slug]"
+                  target="_blank"
+                  rel="noopener"
+                  >Ver ficha ↗</a
+                >
+              </div>
+            </div>
+          </li>
+        } @empty {
+          <li class="state-box">
+            No hay piezas disponibles para esta selección y estos filtros. Prueba cambiar una pieza
+            o ampliar la búsqueda.
+          </li>
+        }
+      </ul>
+      @if (selectorTotalPages() > 1) {
+        <div class="pagination" aria-label="Paginación del selector">
+          <button
+            class="btn btn--secondary"
+            (click)="goToSelectorPage(selectorPage() - 1)"
+            [disabled]="selectorPage() <= 1"
+          >
+            Anterior</button
+          ><span>Página {{ selectorPage() }} de {{ selectorTotalPages() }}</span
+          ><button
+            class="btn btn--secondary"
+            (click)="goToSelectorPage(selectorPage() + 1)"
+            [disabled]="selectorPage() >= selectorTotalPages()"
+          >
+            Siguiente
+          </button>
+        </div>
+      }
+    }
+  </dialog>
+</section>

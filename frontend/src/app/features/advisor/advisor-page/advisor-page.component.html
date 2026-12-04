@@ -1,0 +1,577 @@
+<section class="advisor" aria-labelledby="advisor-heading">
+  <header class="advisor__header panel">
+    <div>
+      <p class="advisor__eyebrow">Tu presupuesto, un buen punto de partida</p>
+      <h1 id="advisor-heading" class="advisor__title">Asesor por presupuesto y comparación</h1>
+      <p class="advisor__subtitle">
+        Elige cómo usarás tu PC y tu presupuesto máximo. Compara hasta tres alternativas de
+        distintos precios, sin superar ese límite. Las fichas pendientes de revisión se indican como
+        <strong>Por verificar</strong>.
+      </p>
+    </div>
+    <span class="pill">Abre una propuesta en el configurador para guardarla en tu cuenta</span>
+  </header>
+
+  <!-- 1. Selección de perfil y presupuesto -->
+  <section class="panel" aria-labelledby="advisor-form-heading">
+    <div class="panel__head">
+      <div>
+        <h2 id="advisor-form-heading" class="panel__title">1. Tu perfil y presupuesto</h2>
+        <p class="panel__caption">Elige cómo usarás tu PC y cuánto quieres invertir.</p>
+      </div>
+    </div>
+
+    @if (profilesLoading()) {
+      <p class="state-box" aria-live="polite">Cargando perfiles de asesoría activos...</p>
+    } @else if (profilesError(); as pErr) {
+      <div class="alert alert--error" role="alert">
+        <p class="alert__title">No pudimos cargar los perfiles</p>
+        <p>{{ pErr.message }}</p>
+        <button type="button" class="btn btn--secondary" (click)="loadProfiles()">
+          Reintentar carga de perfiles
+        </button>
+      </div>
+    } @else if (profiles().length === 0) {
+      <div class="alert alert--warning" role="status">
+        <strong>Sin perfiles disponibles:</strong> La base de datos no devuelve perfiles activos de
+        asesoría en este momento.
+      </div>
+    } @else {
+      <form class="advisor-form" (submit)="$event.preventDefault(); submitRecommendation(false)">
+        <div class="field">
+          <label for="advisor-profile" class="field__label">Perfil de uso</label>
+          <select
+            id="advisor-profile"
+            class="field__input"
+            [formControl]="profileControl"
+            (change)="onParamChanged()"
+          >
+            @for (prof of profiles(); track prof.id) {
+              <option [value]="prof.id">{{ prof.nombre }}</option>
+            }
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="advisor-budget" class="field__label">Presupuesto máximo (S/)</label>
+          <input
+            id="advisor-budget"
+            type="text"
+            inputmode="decimal"
+            class="field__input"
+            [formControl]="budgetControl"
+            (input)="onParamChanged()"
+            placeholder="Ej. 3500.00"
+          />
+        </div>
+
+        <div class="field">
+          <label for="advisor-max-alt" class="field__label">Alternativas (máx. 3)</label>
+          <select
+            id="advisor-max-alt"
+            class="field__input"
+            [formControl]="maxAlternativesControl"
+            (change)="onParamChanged()"
+          >
+            <option [ngValue]="1">1 alternativa</option>
+            <option [ngValue]="2">2 alternativas</option>
+            <option [ngValue]="3">3 alternativas</option>
+          </select>
+        </div>
+
+        <button
+          type="submit"
+          class="btn btn--primary advisor-form__submit"
+          [disabled]="recommending()"
+        >
+          {{ recommending() ? 'Buscando alternativas…' : 'Buscar propuestas' }}
+        </button>
+      </form>
+
+      @if (formError()) {
+        <p class="field__error" role="alert">{{ formError() }}</p>
+      }
+
+      @if (selectedProfile(); as prof) {
+        <div class="profile-summary">
+          <div class="profile-summary__head">
+            <div>
+              <strong>{{ prof.nombre }}</strong>
+              @if (prof.familia) {
+                <span class="pill">Familia: {{ prof.familia.nombre }}</span>
+              }
+            </div>
+            @if (prof.presupuesto_sugerido_min && prof.presupuesto_sugerido_max) {
+              <span class="pill">
+                Presupuesto orientativo: S/ {{ prof.presupuesto_sugerido_min }} –
+                {{ prof.presupuesto_sugerido_max }}
+              </span>
+            }
+          </div>
+
+          @if (prof.descripcion) {
+            <p class="profile-summary__desc">{{ prof.descripcion }}</p>
+          }
+
+          <div class="profile-summary__facts">
+            <span
+              >RAM mínima: <strong>{{ prof.ram_minima_gb }} GB</strong></span
+            >
+            <span>
+              GPU dedicada:
+              <strong>{{
+                prof.requiere_gpu_dedicada ? 'Obligatoria' : 'Opcional (si CPU tiene iGPU)'
+              }}</strong>
+            </span>
+          </div>
+          <details class="proposal-details">
+            <summary>Criterios del perfil</summary>
+            <p>
+              Pesos orientativos BD (no benchmarks): CPU {{ prof.prioridad_cpu }} · GPU
+              {{ prof.prioridad_gpu }}
+            </p>
+
+            <p class="profile-summary__note">{{ prof.rules_scope_note }}</p>
+
+            @if (prof.missing_budget_rule_roles.length > 0) {
+              <p class="profile-summary__missing">
+                <strong>Roles sin regla porcentual en BD:</strong>
+                {{ prof.missing_budget_rule_roles.join(', ') }} (se incluyen obligatoriamente sin
+                inventar porcentaje).
+              </p>
+            }
+          </details>
+        </div>
+      }
+    }
+  </section>
+
+  <!-- 2. Estado de solicitud y resultados -->
+  <section aria-live="polite" aria-labelledby="advisor-results-heading">
+    <h2 id="advisor-results-heading" class="sr-only">Resultados del asesor</h2>
+
+    @if (resultStale() && result()) {
+      <div class="alert alert--warning" role="status">
+        <strong>Resultados anteriores:</strong> cambiaste el perfil, el presupuesto o la cantidad de
+        alternativas. Los resultados inferiores corresponden a parámetros previos y no se
+        transferirán al configurador hasta ejecutar una nueva búsqueda.
+      </div>
+    }
+
+    @if (recommendError(); as err) {
+      <div class="alert alert--error" role="alert">
+        <p class="alert__title">No pudimos completar la búsqueda</p>
+        <p>{{ err.message }}</p>
+        <details>
+          <summary>Detalle técnico</summary>
+          <code>{{ err.code }}</code>
+        </details>
+        <button type="button" class="btn btn--secondary" (click)="submitRecommendation(true)">
+          Reintentar búsqueda
+        </button>
+      </div>
+    }
+
+    @if (result(); as res) {
+      <div class="advisor__results" [class.advisor__results--stale]="resultStale()">
+        <!-- Encabezado de resultado y cobertura -->
+        <section class="panel" aria-labelledby="outcome-heading">
+          <div class="panel__head">
+            <div>
+              <h2 id="outcome-heading" class="panel__title">
+                2. Alternativas para {{ res.profile.nombre }} · Hasta S/ {{ res.budget_pen }}
+              </h2>
+              <p class="panel__caption">{{ resultMessage(res) }}</p>
+            </div>
+            <app-status-badge
+              [label]="outcomeLabel(res.outcome)"
+              [tone]="outcomeTone(res.outcome)"
+            />
+          </div>
+
+          <details class="proposal-details">
+            <summary>Información avanzada de la búsqueda</summary>
+            <p>{{ res.outcome_message }}</p>
+            <div class="coverage-grid">
+              <div>
+                <span>Motor</span><strong>{{ res.coverage.engine_mode }}</strong>
+              </div>
+              <div>
+                <span>Nodos explorados</span>
+                <strong>{{ res.coverage.nodes_explored }} / {{ res.coverage.max_nodes }}</strong>
+              </div>
+              <div>
+                <span>Combinaciones válidas</span>
+                <strong>{{ res.coverage.valid_combinations_found }}</strong>
+              </div>
+              <div>
+                <span>Motivo de parada</span>
+                <strong>{{ res.coverage.stop_reason }}</strong>
+              </div>
+              <div>
+                <span>Truncamiento</span>
+                <strong>{{
+                  res.coverage.search_truncated || res.coverage.candidates_truncated ? 'Sí' : 'No'
+                }}</strong>
+              </div>
+              <div>
+                <span>Tiempo</span><strong>{{ res.coverage.elapsed_ms }} ms</strong>
+              </div>
+            </div>
+
+            <p class="panel__caption">{{ res.coverage.search_scope_note }}</p>
+          </details>
+        </section>
+
+        <!-- Propuestas -->
+        @if (res.proposals.length > 0) {
+          <section class="proposal-grid" aria-label="Propuestas encontradas">
+            @for (prop of res.proposals; track prop.rank) {
+              <article class="panel proposal-card">
+                <div class="panel__head">
+                  <div>
+                    <h3 class="panel__title">{{ proposalTitle(prop) }}</h3>
+                    <p class="panel__caption">
+                      Total: <strong>S/ {{ prop.evaluation.pricing.total_pen }}</strong> · Te
+                      quedan:
+                      <strong>S/ {{ prop.evaluation.pricing.budget_delta_pen ?? '0.00' }}</strong>
+                    </p>
+                  </div>
+                  <app-status-badge
+                    [label]="statusLabel(prop.evaluation.overall_status)"
+                    [tone]="statusTone(prop.evaluation.overall_status)"
+                  />
+                </div>
+
+                @if (prop.profile_compliance.cooler_cost_note) {
+                  <div class="alert alert--warning" role="note">
+                    <strong>Refrigeración adicional:</strong>
+                    {{ prop.profile_compliance.cooler_cost_note }}
+                  </div>
+                }
+
+                <ul class="proposal-items">
+                  @for (item of prop.evaluation.selected_items; track item.product_id) {
+                    <li class="proposal-item">
+                      <div class="proposal-item__thumb">
+                        @if (item.imagen_principal_url && !isImageBroken(item.product_id)) {
+                          <img
+                            [src]="item.imagen_principal_url"
+                            [alt]="item.nombre"
+                            loading="lazy"
+                            (error)="markImageBroken(item.product_id)"
+                          />
+                        } @else {
+                          <span class="proposal-item__noimg">Sin imagen</span>
+                        }
+                      </div>
+                      <div class="proposal-item__body">
+                        <span class="pill pill--role">{{ item.role }}</span>
+                        <a [routerLink]="['/catalogo', item.slug]" class="proposal-item__name">
+                          {{ item.nombre }}
+                        </a>
+                        @if (item.quantity > 1) {
+                          <span class="pill">×{{ item.quantity }}</span>
+                        }
+                        @if (item.ram_kit_metadata; as kit) {
+                          <small class="proposal-item__sub">
+                            @if (kit.total_capacity_gb && kit.total_modules) {
+                              RAM total: {{ kit.total_capacity_gb }} GB ({{ kit.total_modules }}
+                              mód.)
+                            } @else if (kit.limitation_note) {
+                              {{ kit.limitation_note }}
+                            }
+                          </small>
+                        }
+                      </div>
+                      <strong class="proposal-item__price">S/ {{ item.subtotal_pen }}</strong>
+                    </li>
+                  }
+                </ul>
+
+                <!-- Reparto orientativo y desviaciones -->
+                <details class="proposal-details">
+                  <summary>
+                    Reparto orientativo y desviaciones ({{ prop.budget_allocations.length }} roles)
+                  </summary>
+                  <div class="table-wrap">
+                    <table class="data-table">
+                      <thead>
+                        <tr>
+                          <th>Rol</th>
+                          <th>Subtotal (PEN)</th>
+                          <th>% Total</th>
+                          <th>Rango BD</th>
+                          <th>Estado</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (alloc of prop.budget_allocations; track alloc.role) {
+                          <tr>
+                            <td>
+                              <code>{{ alloc.role }}</code>
+                            </td>
+                            <td>{{ alloc.subtotal_pen }}</td>
+                            <td>{{ alloc.share_of_total_pct }}%</td>
+                            <td>
+                              @if (alloc.rule_min_pct && alloc.rule_max_pct) {
+                                {{ alloc.rule_min_pct }}%–{{ alloc.rule_max_pct }}%
+                              } @else {
+                                Sin rango en BD
+                              }
+                            </td>
+                            <td>{{ allocationStatusLabel(alloc.allocation_status) }}</td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+                </details>
+
+                <details class="proposal-details">
+                  <summary>
+                    Criterios, condiciones ({{ prop.evaluation.conditions.length }}) y datos
+                    faltantes ({{ prop.evaluation.missing_data.length }})
+                  </summary>
+                  <ul class="compact-list">
+                    @for (reason of prop.selection_reasons; track reason) {
+                      <li>{{ reason }}</li>
+                    }
+                  </ul>
+                  @if (prop.evaluation.conditions.length > 0) {
+                    <p class="detail-label">Condiciones:</p>
+                    <ul class="compact-list">
+                      @for (cond of prop.evaluation.conditions; track cond) {
+                        <li>{{ cond }}</li>
+                      }
+                    </ul>
+                  }
+                  @if (prop.evaluation.missing_data.length > 0) {
+                    <p class="detail-label">Datos faltantes / no evaluables:</p>
+                    <p class="code-list">{{ prop.evaluation.missing_data.join(', ') }}</p>
+                  }
+                </details>
+
+                <div class="proposal-card__footer">
+                  <button
+                    type="button"
+                    class="btn btn--primary"
+                    (click)="openInConfigurator(prop)"
+                    [disabled]="resultStale()"
+                  >
+                    Abrir en configurador
+                  </button>
+                  <span class="panel__caption">
+                    Revisa las piezas y personaliza esta propuesta.
+                  </span>
+                </div>
+              </article>
+            }
+          </section>
+        }
+
+        <!-- 3. Comparación lado a lado (hasta 3 propuestas) -->
+        @if (canCompare()) {
+          <section class="panel" aria-labelledby="compare-heading">
+            <div class="panel__head">
+              <div>
+                <h2 id="compare-heading" class="panel__title">
+                  3. Comparación directa ({{ res.proposals.length }} propuestas)
+                </h2>
+                <p class="panel__caption">
+                  Compara componentes, precios y condiciones de cada alternativa.
+                </p>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Criterio / Magnitud</th>
+                    @for (prop of res.proposals; track prop.rank) {
+                      <th>{{ proposalTitle(prop) }}</th>
+                    }
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th>Estado de compatibilidad</th>
+                    @for (prop of res.proposals; track prop.rank) {
+                      <td>{{ statusLabel(prop.evaluation.overall_status) }}</td>
+                    }
+                  </tr>
+                  <tr>
+                    <th>Precio total (PEN)</th>
+                    @for (prop of res.proposals; track prop.rank) {
+                      <td>
+                        <strong>PEN {{ prop.evaluation.pricing.total_pen }}</strong>
+                      </td>
+                    }
+                  </tr>
+                  <tr>
+                    <th>Margen bajo presupuesto (PEN)</th>
+                    @for (prop of res.proposals; track prop.rank) {
+                      <td>PEN {{ prop.evaluation.pricing.budget_delta_pen ?? '0.00' }}</td>
+                    }
+                  </tr>
+                  <tr>
+                    <th>RAM total conocida (GB por kits)</th>
+                    @for (prop of res.proposals; track prop.rank) {
+                      <td>{{ ramCompareText(prop) }}</td>
+                    }
+                  </tr>
+                  <tr>
+                    <th>Disipador en CPU</th>
+                    @for (prop of res.proposals; track prop.rank) {
+                      <td>{{ coolerCompareText(prop) }}</td>
+                    }
+                  </tr>
+                  <tr>
+                    <th>Condiciones activas (cantidad)</th>
+                    @for (prop of res.proposals; track prop.rank) {
+                      <td>{{ prop.evaluation.conditions.length }}</td>
+                    }
+                  </tr>
+                  @for (role of compareRoles; track role) {
+                    <tr [class.row--diff]="roleHasDifferences(role)">
+                      <th>
+                        {{ role }}
+                        @if (roleHasDifferences(role)) {
+                          <span class="pill pill--role">Difiere</span>
+                        }
+                      </th>
+                      @for (prop of res.proposals; track prop.rank) {
+                        <td>{{ roleSelectionText(prop, role) }}</td>
+                      }
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </section>
+        }
+
+        <!-- 4. Estadísticas descriptivas NumPy -->
+        <details class="panel proposal-details">
+          <summary>Información avanzada: estadísticas y criterios de selección</summary>
+          <section aria-labelledby="analytics-heading">
+            <div class="panel__head">
+              <div>
+                <h2 id="analytics-heading" class="panel__title">
+                  4. Estadísticas descriptivas de precios (NumPy · PEN)
+                </h2>
+                <p class="panel__caption">
+                  Muestras estrictamente separadas: población del catálogo activo completo frente a
+                  muestra de propuestas devueltas.
+                </p>
+              </div>
+            </div>
+
+            <!-- Muestra de propuestas devueltas -->
+            <h3 class="sub-heading">
+              Muestra de propuestas devueltas ({{
+                res.analytics.proposals_price_stats.population_scope
+              }})
+            </h3>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Estado</th>
+                    <th>Válidos / Total (Falt.)</th>
+                    <th>Mín (PEN)</th>
+                    <th>P25</th>
+                    <th>Mediana</th>
+                    <th>Media</th>
+                    <th>P75</th>
+                    <th>Máx (PEN)</th>
+                    <th>Desv. Est.</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>{{ statsStatusLabel(res.analytics.proposals_price_stats.status) }}</td>
+                    <td>
+                      {{ res.analytics.proposals_price_stats.valid_count }} /
+                      {{ res.analytics.proposals_price_stats.total_count }}
+                      ({{ res.analytics.proposals_price_stats.missing_count }})
+                    </td>
+                    <td>{{ formatStat(res.analytics.proposals_price_stats.minimum) }}</td>
+                    <td>{{ formatStat(res.analytics.proposals_price_stats.p25) }}</td>
+                    <td>{{ formatStat(res.analytics.proposals_price_stats.median) }}</td>
+                    <td>{{ formatStat(res.analytics.proposals_price_stats.mean) }}</td>
+                    <td>{{ formatStat(res.analytics.proposals_price_stats.p75) }}</td>
+                    <td>{{ formatStat(res.analytics.proposals_price_stats.maximum) }}</td>
+                    <td>{{ formatStat(res.analytics.proposals_price_stats.std_dev) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="panel__caption">{{ res.analytics.proposals_price_stats.note }}</p>
+
+            <!-- Población completa del catálogo por rol -->
+            <h3 class="sub-heading">Población del catálogo activo completo por rol (PEN)</h3>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Rol</th>
+                    <th>Estado</th>
+                    <th>Válidos / Total (Falt.)</th>
+                    <th>Mín (PEN)</th>
+                    <th>P25</th>
+                    <th>Mediana</th>
+                    <th>Media</th>
+                    <th>P75</th>
+                    <th>Máx (PEN)</th>
+                    <th>Desv. Est.</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of res.analytics.catalog_price_stats_by_role; track row.role) {
+                    <tr>
+                      <td>
+                        <code>{{ row.role }}</code>
+                      </td>
+                      <td>{{ statsStatusLabel(row.stats.status) }}</td>
+                      <td>
+                        {{ row.stats.valid_count }} / {{ row.stats.total_count }} ({{
+                          row.stats.missing_count
+                        }})
+                      </td>
+                      <td>{{ formatStat(row.stats.minimum) }}</td>
+                      <td>{{ formatStat(row.stats.p25) }}</td>
+                      <td>{{ formatStat(row.stats.median) }}</td>
+                      <td>{{ formatStat(row.stats.mean) }}</td>
+                      <td>{{ formatStat(row.stats.p75) }}</td>
+                      <td>{{ formatStat(row.stats.maximum) }}</td>
+                      <td>{{ formatStat(row.stats.std_dev) }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+
+            <ul class="compact-list analytics-notes">
+              @for (lim of res.analytics.limitations; track lim) {
+                <li>{{ lim }}</li>
+              }
+            </ul>
+
+            <details class="proposal-details">
+              <summary>
+                Criterios deterministas de ordenamiento ({{ res.ranking_criteria.length }})
+              </summary>
+              <ul class="compact-list">
+                @for (crit of res.ranking_criteria; track crit) {
+                  <li>{{ crit }}</li>
+                }
+              </ul>
+            </details>
+          </section>
+        </details>
+      </div>
+    }
+  </section>
+</section>

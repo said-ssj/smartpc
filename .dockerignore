@@ -1,0 +1,13 @@
+**
+!Dockerfile
+!backend/
+!backend/pyproject.toml
+!backend/uv.lock
+!backend/app/
+!backend/app/**
+**/__pycache__/
+**/*.pyc
+!prolog/
+!prolog/main.pl
+!prolog/rules/
+!prolog/rules/**

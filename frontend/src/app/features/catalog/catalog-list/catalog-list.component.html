@@ -1,0 +1,335 @@
+<section class="catalog">
+  <header class="catalog__header">
+    <div>
+      <h1 class="catalog__title">Catálogo de componentes y periféricos</h1>
+      <p class="catalog__subtitle">
+        Explora las piezas para tu próximo equipo. Los precios referenciales se muestran en PEN y
+        las fichas comerciales permanecen en estado
+        <strong>Por verificar</strong>.
+      </p>
+    </div>
+  </header>
+
+  @if (state() === 'unconfigured') {
+    <section class="state-card state-card--warning" role="status">
+      <div class="state-card__header">
+        <h2>Base de datos de catálogo aún no configurada</h2>
+        <app-status-badge label="Pendiente DATABASE_URL" tone="warning" />
+      </div>
+      <p>{{ errorMessage() }}</p>
+      <p class="state-card__hint">
+        Configura un login de lectura miembro de <code>smartpc_catalog_reader</code> en
+        <code>backend/.env</code> y vuelve a intentar. No se muestran productos ficticios como
+        respaldo.
+      </p>
+      <button type="button" class="btn btn--primary" (click)="loadInitialData()">
+        Reintentar conexión
+      </button>
+    </section>
+  } @else {
+    <div class="catalog__layout">
+      <aside class="filters-panel" aria-label="Filtros del catálogo">
+        <form [formGroup]="filterForm" (ngSubmit)="applyFilters()" class="filters-form">
+          <div class="filters-form__header">
+            <h2 class="filters-form__title">Filtros</h2>
+            <button type="button" class="link-button" (click)="resetFilters()">Limpiar</button>
+          </div>
+
+          <div class="field">
+            <label for="catalog-q">Buscar</label>
+            <input
+              id="catalog-q"
+              type="search"
+              formControlName="q"
+              placeholder="Nombre, SKU o marca..."
+            />
+          </div>
+
+          <div class="field">
+            <label for="catalog-scope">Alcance</label>
+            <select id="catalog-scope" formControlName="scope" (change)="applyFilters()">
+              <option value="all">Todo el catálogo</option>
+              <option value="pc">Solo componentes de PC</option>
+              <option value="peripherals">Solo periféricos</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="catalog-role">Rol de PC (SmartPC)</label>
+            <select id="catalog-role" formControlName="role" (change)="applyFilters()">
+              <option value="">Todos los roles</option>
+              @for (r of roles; track r.value) {
+                <option [value]="r.value">{{ r.label }}</option>
+              }
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="catalog-category">Categoría</label>
+            <select id="catalog-category" formControlName="category" (change)="onCategoryChange()">
+              <option value="">Todas las categorías</option>
+              @for (cat of categories(); track cat.id) {
+                <option [value]="cat.slug">{{ cat.nombre }} ({{ cat.productos_activos }})</option>
+              }
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="catalog-brand">Marca</label>
+            <select id="catalog-brand" formControlName="brand" (change)="applyFilters()">
+              <option value="">Todas las marcas</option>
+              @for (brand of brands(); track brand.id) {
+                <option [value]="brand.slug">
+                  {{ brand.nombre }} ({{ brand.productos_activos }})
+                </option>
+              }
+            </select>
+          </div>
+
+          <fieldset class="price-range">
+            <legend>Precio (S/)</legend>
+            <div>
+              <output>Mín. {{ filterForm.controls.min_price.value }}</output
+              ><output>Máx. {{ filterForm.controls.max_price.value }}</output>
+            </div>
+            <input
+              type="range"
+              min="0"
+              max="10000"
+              step="50"
+              aria-label="Precio mínimo"
+              [value]="filterForm.controls.min_price.value"
+              (input)="changePrice('min_price', $any($event.target).value)"
+              (change)="applyFilters()"
+            />
+            <input
+              type="range"
+              min="0"
+              max="10000"
+              step="50"
+              aria-label="Precio máximo"
+              [value]="filterForm.controls.max_price.value"
+              (input)="changePrice('max_price', $any($event.target).value)"
+              (change)="applyFilters()"
+            />
+          </fieldset>
+
+          @if (facets().length > 0) {
+            <div class="facets-section">
+              <h3 class="facets-section__title">Filtros técnicos públicos</h3>
+              @for (facet of facets(); track facet.codigo) {
+                @if (facet.tipo_dato === 'TEXTO') {
+                  <div class="field">
+                    <label [for]="'facet-' + facet.codigo">{{ facet.etiqueta }}</label>
+                    <select
+                      [id]="'facet-' + facet.codigo"
+                      [value]="selectedTextAttrs()[facet.codigo] || ''"
+                      (change)="onTextFacetChange(facet.codigo, $any($event.target).value)"
+                    >
+                      <option value="">Cualquiera</option>
+                      @for (opt of facet.valores_texto; track opt) {
+                        <option [value]="opt">{{ opt }}</option>
+                      }
+                    </select>
+                  </div>
+                } @else if (facet.tipo_dato === 'BOOLEANO') {
+                  <div class="field">
+                    <label [for]="'facet-' + facet.codigo">{{ facet.etiqueta }}</label>
+                    <select
+                      [id]="'facet-' + facet.codigo"
+                      [value]="selectedBoolAttrs()[facet.codigo] || ''"
+                      (change)="onBoolFacetChange(facet.codigo, $any($event.target).value)"
+                    >
+                      <option value="">Cualquiera</option>
+                      <option value="true">Sí</option>
+                      <option value="false">No</option>
+                    </select>
+                  </div>
+                } @else if (facet.tipo_dato === 'NUMERO') {
+                  <div class="field">
+                    <label>
+                      {{ facet.etiqueta }}
+                      @if (facet.unidad) {
+                        <span class="unit">({{ facet.unidad }})</span>
+                      }
+                    </label>
+                    <div class="field-row">
+                      <input
+                        type="number"
+                        step="any"
+                        [placeholder]="facet.min_valor ?? 'Mín'"
+                        [value]="selectedMinAttrs()[facet.codigo] || ''"
+                        (input)="onMinFacetChange(facet.codigo, $any($event.target).value)"
+                        [attr.aria-label]="facet.etiqueta + ' mínimo'"
+                      />
+                      <input
+                        type="number"
+                        step="any"
+                        [placeholder]="facet.max_valor ?? 'Máx'"
+                        [value]="selectedMaxAttrs()[facet.codigo] || ''"
+                        (input)="onMaxFacetChange(facet.codigo, $any($event.target).value)"
+                        [attr.aria-label]="facet.etiqueta + ' máximo'"
+                      />
+                    </div>
+                  </div>
+                }
+              }
+            </div>
+          }
+
+          @if (validationNotice(); as notice) {
+            <p class="form-error" role="alert">{{ notice }}</p>
+          }
+
+          <button type="submit" class="btn btn--primary btn--full">Aplicar filtros</button>
+        </form>
+      </aside>
+
+      <div class="catalog__results">
+        @if (state() === 'loading') {
+          <div class="state-card" role="status">
+            <p>Cargando productos del catálogo...</p>
+          </div>
+        } @else if (state() === 'error') {
+          <div class="state-card state-card--error" role="alert">
+            <h2>No se pudo consultar el catálogo</h2>
+            <p>{{ errorMessage() }}</p>
+            <button type="button" class="btn btn--primary" (click)="applyFilters()">
+              Reintentar
+            </button>
+          </div>
+        } @else if (products().length === 0) {
+          <div class="state-card">
+            <h2>Sin resultados para los filtros actuales</h2>
+            <p>
+              No se encontraron productos activos que coincidan con tu búsqueda. Ajusta o limpia los
+              filtros para ver el catálogo disponible.
+            </p>
+            <button type="button" class="btn btn--primary" (click)="resetFilters()">
+              Limpiar filtros
+            </button>
+          </div>
+        } @else {
+          <div class="results-bar">
+            <span>
+              Mostrando <strong>{{ products().length }}</strong> de
+              <strong>{{ pagination().total_items }}</strong> productos activos
+            </span>
+            <span>Página {{ pagination().page }} de {{ pagination().total_pages }}</span>
+            <div class="results-controls">
+              <label
+                >Mostrar<select
+                  aria-label="Productos por página"
+                  [value]="pageSize()"
+                  (change)="changePageSize($any($event.target).value)"
+                >
+                  <option value="12">12 productos</option>
+                  <option value="24">24 productos</option>
+                  <option value="48">48 productos</option>
+                </select></label
+              >
+              <label
+                >Ordenar por<select
+                  aria-label="Ordenar productos"
+                  [formControl]="filterForm.controls.sort"
+                  (change)="applyFilters()"
+                >
+                  <option value="random">Aleatorio</option>
+                  <option value="name_asc">Nombre (A–Z)</option>
+                  <option value="name_desc">Nombre (Z–A)</option>
+                  <option value="price_asc">Precio: menor a mayor</option>
+                  <option value="price_desc">Precio: mayor a menor</option>
+                  <option value="newest">Más recientes</option>
+                </select></label
+              >
+            </div>
+          </div>
+
+          <div class="product-grid">
+            @for (product of products(); track product.id) {
+              <article class="product-card">
+                <a [routerLink]="['/catalogo', product.slug]" class="product-card__media">
+                  @if (product.imagen_principal; as img) {
+                    @if (!isImageBroken(img.id)) {
+                      <img
+                        [src]="img.url"
+                        [alt]="img.texto_alternativo || product.nombre"
+                        loading="lazy"
+                        (error)="markImageBroken(img.id)"
+                      />
+                    } @else {
+                      <div class="media-unavailable">
+                        <span>Imagen no disponible</span>
+                        <small>{{ img.origen_url }}</small>
+                      </div>
+                    }
+                  } @else {
+                    <div class="media-unavailable">
+                      <span>Sin imagen registrada</span>
+                    </div>
+                  }
+                </a>
+
+                <div class="product-card__body">
+                  <div class="product-card__meta">
+                    <span class="pill">{{ product.categoria.nombre }}</span>
+                    @if (product.categoria.rol_configurador; as roleTag) {
+                      <span class="pill pill--role">{{ roleTag }}</span>
+                    }
+                  </div>
+
+                  <h2 class="product-card__name">
+                    <a [routerLink]="['/catalogo', product.slug]">{{ product.nombre }}</a>
+                  </h2>
+
+                  <p class="product-card__sub">
+                    @if (product.marca) {
+                      {{ product.marca.nombre }} ·
+                    }
+                    SKU: <code>{{ product.sku }}</code>
+                  </p>
+
+                  <div class="product-card__footer">
+                    <span class="product-card__price">
+                      {{ product.moneda_referencia }} {{ product.precio_base }}
+                    </span>
+
+                    @if (product.estado_revision_tecnica === 'POR_VERIFICAR') {
+                      <app-status-badge label="Por verificar" tone="warning" />
+                    } @else {
+                      <app-status-badge label="Sin ficha" tone="info" />
+                    }
+                  </div>
+                </div>
+              </article>
+            }
+          </div>
+
+          @if (pagination().total_pages > 1) {
+            <nav class="pagination" aria-label="Paginación del catálogo">
+              <button
+                type="button"
+                class="btn btn--secondary"
+                [disabled]="!pagination().has_prev"
+                (click)="goToPage(pagination().page - 1)"
+              >
+                Anterior
+              </button>
+              <span class="pagination__info">
+                Página {{ pagination().page }} de {{ pagination().total_pages }}
+              </span>
+              <button
+                type="button"
+                class="btn btn--secondary"
+                [disabled]="!pagination().has_next"
+                (click)="goToPage(pagination().page + 1)"
+              >
+                Siguiente
+              </button>
+            </nav>
+          }
+        }
+      </div>
+    </div>
+  }
+</section>
