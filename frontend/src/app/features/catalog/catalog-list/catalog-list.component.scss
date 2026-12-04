@@ -69,14 +69,19 @@
   input,
   select {
     width: 100%;
-    padding: 0.5rem 0.65rem;
-    border: 1px solid var(--border-subtle);
-    border-radius: 8px;
-    background-color: var(--bg-surface);
-    color: var(--text-primary);
-    font: inherit;
-    font-size: 0.9rem;
   }
+}
+
+.field input,
+.field select,
+.results-controls select {
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.9rem;
 }
 
 .field-row {
@@ -322,10 +327,15 @@
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  font-size: 0.8rem;
+  flex-wrap: wrap;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text-primary);
 }
 .results-controls select {
-  max-width: 14rem;
+  min-height: 2.5rem;
+  max-width: min(14rem, 100%);
+  cursor: pointer;
 }
 .price-range {
   border: 0;
