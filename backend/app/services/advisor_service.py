@@ -78,7 +78,7 @@ from app.schemas.configurator import (
 )
 from app.services.configurator_service import ConfiguratorService
 
-DEFAULT_GLOBAL_RECOMMEND_TIMEOUT_SECONDS = 6.0
+DEFAULT_GLOBAL_RECOMMEND_TIMEOUT_SECONDS = 9.0
 
 _RANKING_CRITERIA: tuple[str, ...] = (
     "1. Cumplimiento estricto de presupuesto exacto (total <= presupuesto PEN), roles obligatorios "
@@ -262,8 +262,8 @@ class AdvisorService:
 
         # Run bounded declarative search in SWI-Prolog within remaining global deadline
         remaining_for_search = _remaining_seconds_or_timeout(deadline)
-        # Reserve a small slice for re-evaluations when total timeout allows it
-        soft_search_limit = max(0.05, remaining_for_search * 0.72)
+        # Leave time for up to three authoritative evaluations, including SWI-Prolog startup.
+        soft_search_limit = max(0.05, remaining_for_search * 0.55)
 
         prolog_rec = self._run_prolog_recommendation(
             budget_pen=request.budget_pen,
