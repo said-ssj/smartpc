@@ -38,6 +38,12 @@ export class AccountService {
     );
   }
 
+  confirmEmail(code: string): Observable<AccountSession> {
+    return this.http.post<AccountSession>(`${this.base}/api/v1/auth/confirm`, { auth_code: code }).pipe(
+      tap(s => { this.user.set(s.user); this.loaded = true; }),
+    );
+  }
+
   refresh(): Observable<AccountSession> {
     if (!this.refreshing) {
       this.refreshing = this.http.post<AccountSession>(`${this.base}/api/v1/auth/refresh`, {}).pipe(

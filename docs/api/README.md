@@ -130,6 +130,7 @@ Además de los endpoints públicos descritos abajo, existen:
 | Método/ruta bajo `/api/v1` | Entrada/resultado |
 |---|---|
 | POST `/auth/register` | email/password; informa confirmación pendiente o sesión si el proveedor la emite |
+| POST `/auth/confirm` | verifica el código de confirmación del correo y establece las cookies de sesión |
 | POST `/auth/login` | email/password; cookies HttpOnly y usuario público |
 | GET `/auth/session` | usuario validado por Supabase Auth o 401 |
 | POST `/auth/refresh` | renueva cookies, sin tokens en JSON |

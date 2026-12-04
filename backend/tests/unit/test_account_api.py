@@ -38,7 +38,21 @@ def account_client():
         token = request.headers.get("authorization", "").removeprefix("Bearer ")
         owner = USER_A if token in {"access-a", "access-new"} else USER_B
         if path == "/auth/v1/signup":
+            assert body["code_challenge_method"] == "s256"
+            assert len(body["code_challenge"]) == 43
             return httpx.Response(200, json={"user": {"id": USER_A}})
+        if path == "/auth/v1/token" and request.url.params["grant_type"] == "pkce":
+            if body != {"auth_code": "confirmation-code", "code_verifier": "signup-verifier"}:
+                return httpx.Response(403, json={"code": "otp_expired"})
+            return httpx.Response(
+                200,
+                json={
+                    "access_token": "access-new",
+                    "refresh_token": "refresh-new",
+                    "expires_in": 300,
+                    "user": {"id": USER_A, "email": "owner@example.test"},
+                },
+            )
         if path == "/auth/v1/token":
             if body.get("password") == "wrong-password":
                 return httpx.Response(400, json={"error": "private provider error"})
@@ -136,7 +150,25 @@ def test_registration_requires_confirmation_and_never_invents_authenticated_sess
         json={"email": "owner@example.test", "password": "long-password"},
     )
     assert response.status_code == 200 and response.json()["user"] is None
-    assert not response.headers.get_list("set-cookie")
+    (cookie,) = response.headers.get_list("set-cookie")
+    assert cookie.startswith("smartpc_signup_verifier=") and "HttpOnly" in cookie
+
+
+def test_confirmation_sets_session_and_rejects_invalid_or_cross_origin_links(account_client):
+    api, _ = account_client
+    data = {"auth_code": "confirmation-code"}
+    assert api.post("/api/v1/auth/confirm", json=data).status_code == 403
+    assert api.post("/api/v1/auth/confirm", headers=HEADERS, json=data).status_code == 401
+    api.cookies.set("smartpc_signup_verifier", "signup-verifier", path="/api/v1/auth/confirm")
+    expired = api.post("/api/v1/auth/confirm", headers=HEADERS, json={"auth_code": "expired-code"})
+    assert expired.status_code == 401
+    assert expired.json()["error"]["code"] == "invalid_confirmation_link"
+    assert not expired.headers.get_list("set-cookie")
+    confirmed = api.post("/api/v1/auth/confirm", headers=HEADERS, json=data)
+    assert confirmed.status_code == 200
+    assert confirmed.json()["user"]["id"] == USER_A
+    assert len(confirmed.headers.get_list("set-cookie")) == 3
+    assert "access_token" not in confirmed.text and "refresh_token" not in confirmed.text
 
 
 def test_csrf_and_invalid_password_do_not_leak_credentials(account_client):

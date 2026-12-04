@@ -1,7 +1,7 @@
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { API_BASE_URL } from '../../core/config/api.token';
 import { AccountService, accountInterceptor } from '../../services/account.service';
 import { SavedConfigurationsService } from '../../services/saved-configurations.service';
@@ -43,7 +43,8 @@ describe('Account and saved configurations', () => {
     );
   });
 
-  it('submits the login once, blocks duplicate submits and shows the authenticated account', () => {
+  it('submits the login once and navigates to Inicio after authentication', () => {
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     const fixture = TestBed.createComponent(AccountComponent);
     const http = TestBed.inject(HttpTestingController);
     http.expectOne('/api/v1/auth/session').flush({ user: null });
@@ -57,9 +58,20 @@ describe('Account and saved configurations', () => {
     expect(req.request.body).toEqual({ email: 'owner@example.test', password: 'private-example' });
     req.flush({ user: { id: 'a', email: 'owner@example.test' } });
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('Tu cuenta, lista.');
-    expect(fixture.nativeElement.querySelector('form')).toBeNull();
+    expect(navigate).toHaveBeenCalledWith('/', { replaceUrl: true });
     expect(fixture.componentInstance.form.controls.password.value).toBe('');
+  });
+
+  it('exchanges an email confirmation and then navigates to Inicio', () => {
+    TestBed.overrideProvider(ActivatedRoute, { useValue: { snapshot: { fragment: null, queryParamMap: convertToParamMap({ code: 'test-code' }) } } });
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(AccountComponent);
+    const http = TestBed.inject(HttpTestingController);
+    const request = http.expectOne('/api/v1/auth/confirm');
+    expect(request.request.body).toEqual({ auth_code: 'test-code' });
+    request.flush({ user: { id: 'a', email: 'owner@example.test' } });
+    expect(fixture.componentInstance.confirmationToken()).toBeNull();
+    expect(navigate).toHaveBeenCalledWith('/', { replaceUrl: true });
   });
 
   it('uses cookies and CSRF header; login response stores only public user info', () => {

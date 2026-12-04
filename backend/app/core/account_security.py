@@ -12,6 +12,8 @@ from app.schemas.account import AccountUser
 
 ACCESS_COOKIE = "smartpc_access"
 REFRESH_COOKIE = "smartpc_refresh"
+SIGNUP_VERIFIER_COOKIE = "smartpc_signup_verifier"
+SIGNUP_VERIFIER_PATH = "/api/v1/auth/confirm"
 
 
 def require_trusted_origin(
@@ -25,9 +27,13 @@ def require_trusted_origin(
         raise AppError("Origen de solicitud no permitido.", status_code=403, code="csrf_rejected")
 
 
+def secure_session_cookies(settings: Settings) -> bool:
+    return settings.app_env not in {"development", "test"}
+
+
 def set_session_cookies(response: Response, session: dict, settings: Settings) -> None:
     response.headers["Cache-Control"] = "no-store"
-    secure = settings.app_env != "development" and settings.app_env != "test"
+    secure = secure_session_cookies(settings)
     response.set_cookie(
         ACCESS_COOKIE,
         session["access_token"],

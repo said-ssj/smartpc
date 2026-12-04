@@ -25,6 +25,12 @@ class Credentials(BaseModel):
         return value
 
 
+class EmailConfirmation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    auth_code: SecretStr = Field(min_length=1, max_length=256)
+
+
 class AccountUser(BaseModel):
     id: UUID
     email: str | None = None

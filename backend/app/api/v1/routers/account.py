@@ -1,5 +1,8 @@
 """Registration, login, refresh and logout. Passwords/tokens never appear in responses."""
 
+import base64
+import hashlib
+import secrets
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response
@@ -7,15 +10,18 @@ from fastapi.responses import JSONResponse
 
 from app.core.account_security import (
     REFRESH_COOKIE,
+    SIGNUP_VERIFIER_COOKIE,
+    SIGNUP_VERIFIER_PATH,
     AccountIdentity,
     clear_session_cookies,
     require_identity,
     require_trusted_origin,
+    secure_session_cookies,
     set_session_cookies,
 )
 from app.core.exceptions import AppError
 from app.integrations.account_gateway import AccountGateway, get_account_gateway
-from app.schemas.account import AccountSession, AccountUser, Credentials
+from app.schemas.account import AccountSession, AccountUser, Credentials, EmailConfirmation
 
 router = APIRouter(prefix="/auth", tags=["account"])
 Gateway = Annotated[AccountGateway, Depends(get_account_gateway)]
@@ -25,6 +31,8 @@ Gateway = Annotated[AccountGateway, Depends(get_account_gateway)]
     "/register", response_model=AccountSession, dependencies=[Depends(require_trusted_origin)]
 )
 def register(payload: Credentials, response: Response, gateway: Gateway) -> AccountSession:
+    verifier = secrets.token_urlsafe(48)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest())
     result = gateway.request(
         "POST",
         "/auth/v1/signup",
@@ -36,13 +44,57 @@ def register(payload: Credentials, response: Response, gateway: Gateway) -> Acco
         body={
             "email": payload.email,
             "password": payload.password.get_secret_value(),
+            "code_challenge": challenge.decode().rstrip("="),
+            "code_challenge_method": "s256",
         },
     )
     response.headers["Cache-Control"] = "no-store"
     if result.get("access_token"):
         set_session_cookies(response, result, gateway.settings)
         return AccountSession(user=AccountUser.from_provider(result["user"]))
-    return AccountSession(message="Revisa tu correo para confirmar el registro y luego ingresa.")
+    response.set_cookie(
+        SIGNUP_VERIFIER_COOKIE,
+        verifier,
+        httponly=True,
+        secure=secure_session_cookies(gateway.settings),
+        samesite="lax",
+        path=SIGNUP_VERIFIER_PATH,
+        max_age=3600,
+    )
+    return AccountSession(message="Revisa tu correo y abre el enlace en este navegador.")
+
+
+@router.post(
+    "/confirm", response_model=AccountSession, dependencies=[Depends(require_trusted_origin)]
+)
+def confirm(
+    payload: EmailConfirmation, request: Request, response: Response, gateway: Gateway
+) -> AccountSession:
+    verifier = request.cookies.get(SIGNUP_VERIFIER_COOKIE)
+    if not verifier:
+        raise AppError(
+            "Inicia sesión para continuar si ya confirmaste tu correo.",
+            status_code=401,
+            code="confirmation_browser_mismatch",
+        )
+    try:
+        result = gateway.request(
+            "POST",
+            "/auth/v1/token",
+            params={"grant_type": "pkce"},
+            body={"auth_code": payload.auth_code.get_secret_value(), "code_verifier": verifier},
+        )
+    except AppError as exc:
+        if exc.status_code == 401:
+            raise AppError(
+                "El enlace venció o ya se usó. Si confirmaste tu correo, inicia sesión.",
+                status_code=401,
+                code="invalid_confirmation_link",
+            ) from exc
+        raise
+    response.delete_cookie(SIGNUP_VERIFIER_COOKIE, path=SIGNUP_VERIFIER_PATH)
+    set_session_cookies(response, result, gateway.settings)
+    return AccountSession(user=AccountUser.from_provider(result["user"]))
 
 
 @router.post(

@@ -50,7 +50,13 @@
       <a routerLink="/" class="account-brand" aria-label="SmartPC — Inicio"
         ><app-hardware-icon kind="monitor" />SmartPC</a
       >
-      @if (account.user(); as user) {
+      @if (confirmationToken()) {
+        <h1 id="account-title">Confirma tu correo</h1>
+        <p class="account-intro">Estamos verificando el enlace de tu correo.</p>
+        <button class="btn account-submit" type="button" (click)="confirmEmail()" [disabled]="busy()">
+          {{ busy() ? 'Confirmando…' : 'Confirmar y continuar' }}
+        </button>
+      } @else if (account.user(); as user) {
         <h1 id="account-title">Tu cuenta, lista.</h1>
         <p class="account-intro">
           Sesión iniciada como <strong>{{ user.email }}</strong>
