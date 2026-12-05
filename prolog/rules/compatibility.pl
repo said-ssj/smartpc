@@ -13,11 +13,14 @@
     evaluate_configuration/2,
     evaluate_configuration_json/3,
     evaluate_stdin_json/0,
+    evaluate_candidates_json/3,
+    evaluate_candidates_stdin_json/0,
     aggregate_overall_status/2,
     status_rank/2
 ]).
 
 :- use_module(library(lists)).
+:- use_module(library(apply)).
 :- use_module(library(http/json)).
 :- use_module(library(time)).
 
@@ -85,6 +88,39 @@ evaluate_stdin_json :-
 % =============================================================================
 % Evaluacion principal pura (sin estado mutable)
 % =============================================================================
+
+evaluate_candidates_json(Input, Timeout, Output) :-
+    call_with_time_limit(Timeout, (
+        atom_json_dict(Input, Payload, [default_tag(data)]),
+        evaluate_candidate_batch(Payload, Result),
+        atom_json_dict(Output, Result, [])
+    )).
+
+evaluate_candidates_stdin_json :-
+    call_with_time_limit(10.0, (
+        json_read_dict(current_input, Payload, [default_tag(data)]),
+        evaluate_candidate_batch(Payload, Result),
+        json_write_dict(current_output, Result, [width(0)]),
+        nl(current_output)
+    )).
+
+evaluate_candidate_batch(Payload, result{statuses: Statuses}) :-
+    maplist(candidate_status(Payload.chipset_matrix), Payload.candidates, Statuses).
+
+candidate_status(Matrix, Candidate, Status) :-
+    evaluate_all_rules(Candidate.components, Matrix, Rules, _),
+    include(rule_mentions(Candidate.id), Rules, Relevant),
+    (   member(Rule, Relevant),
+        (Rule.status == 'INCOMPATIBLE' ; Rule.logical_conclusion == 'CONFLICTO')
+    ->  Status = 'INCOMPATIBLE'
+    ;   member(Conditional, Relevant), Conditional.status == 'CONDICIONAL'
+    ->  Status = 'CONDICIONAL'
+    ;   Status = 'POR_VERIFICAR'
+    ).
+
+rule_mentions(Id, Rule) :-
+    to_atom(Id, IdAtom),
+    memberchk(IdAtom, Rule.component_ids).
 
 evaluate_configuration(Payload, Result) :-
     get_dict_default(components, Payload, [], Components),

@@ -11,6 +11,8 @@
     evaluate_configuration/2,
     evaluate_configuration_json/3,
     evaluate_stdin_json/0,
+    evaluate_candidates_json/3,
+    evaluate_candidates_stdin_json/0,
     recommend_configurations/2,
     recommend_configurations_json/3,
     recommend_stdin_json/0

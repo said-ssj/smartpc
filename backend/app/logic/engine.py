@@ -56,6 +56,7 @@ PrologMode = Literal["janus", "subprocess", "unavailable"]
 
 MAX_EVALUATION_COMPONENTS = 32
 MAX_CHIPSET_MATRIX_ROWS = 500
+CANDIDATES_PER_BATCH = 32
 MAX_EVALUATION_PAYLOAD_BYTES = 262_144  # 256 KiB
 MAX_RECOMMENDATION_PAYLOAD_BYTES = 524_288  # 512 KiB
 MAX_RECOMMENDATION_TOTAL_CANDIDATES = 180
@@ -388,6 +389,28 @@ def _parse_recommendation_result(
     )
 
 
+def _candidate_batch_json(
+    candidates: Sequence[tuple[UUID, Sequence[NormalizedComponent]]],
+    matrix: Sequence[ChipsetMatrixEntry],
+) -> str:
+    if len(matrix) > MAX_CHIPSET_MATRIX_ROWS:
+        raise PrologPayloadTooLargeError("Chipset matrix exceeds the evaluation limit.")
+    entries = []
+    for product_id, components in candidates:
+        if len(components) > MAX_EVALUATION_COMPONENTS:
+            raise PrologPayloadTooLargeError("Candidate exceeds the component limit.")
+        payload = serialize_evaluation_payload(components)
+        entries.append({"id": str(product_id), "components": payload["components"]})
+    return json.dumps(
+        {
+            "candidates": entries,
+            "chipset_matrix": serialize_evaluation_payload((), matrix)["chipset_matrix"],
+        },
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+
+
 class PrologEngine(ABC):
     """Abstract interface decoupling SmartPC services from the Prolog transport."""
 
@@ -413,6 +436,37 @@ class PrologEngine(ABC):
         timeout_seconds: float = DEFAULT_EVALUATION_TIMEOUT_SECONDS,
     ) -> CompatibilityEvaluationResult:
         """Evaluate compatibility of normalized components via SWI-Prolog rules."""
+
+    def evaluate_candidates(
+        self,
+        candidates: Sequence[tuple[UUID, Sequence[NormalizedComponent]]],
+        chipset_matrix: Sequence[ChipsetMatrixEntry],
+        *,
+        timeout_seconds: float,
+    ) -> list[VerificationStatus]:
+        """Evaluate only rules relevant to each candidate, in bounded batches."""
+        deadline = time.monotonic() + _validate_timeout(timeout_seconds)
+        statuses: list[VerificationStatus] = []
+        for start in range(0, len(candidates), CANDIDATES_PER_BATCH):
+            batch = candidates[start : start + CANDIDATES_PER_BATCH]
+            payload = _candidate_batch_json(batch, chipset_matrix)
+            if len(payload.encode("utf-8")) > MAX_EVALUATION_PAYLOAD_BYTES * CANDIDATES_PER_BATCH:
+                raise PrologPayloadTooLargeError("Candidate batch exceeds the payload limit.")
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise PrologTimeoutError("Candidate evaluation exceeded its deadline.")
+            output = self._run_candidate_batch(payload, remaining)
+            try:
+                values = [VerificationStatus(value) for value in json.loads(output)["statuses"]]
+                if len(values) != len(batch) or VerificationStatus.VERIFICADA in values:
+                    raise ValueError("Unexpected candidate statuses")
+            except (ValueError, TypeError, KeyError) as exc:
+                raise PrologEvaluationError("Invalid candidate evaluation response.") from exc
+            statuses.extend(values)
+        return statuses
+
+    def _run_candidate_batch(self, payload: str, timeout: float) -> str:
+        raise PrologEvaluationError("Candidate evaluation is unavailable on this transport.")
 
     @abstractmethod
     def recommend_configurations(
@@ -522,6 +576,23 @@ class JanusPrologEngine(PrologEngine):
             )
 
         return _parse_evaluation_result(str(result["OutputJson"]), engine_mode="janus")
+
+    def _run_candidate_batch(self, payload: str, timeout: float) -> str:
+        try:
+            with self._acquire_lock_with_deadline(time.monotonic() + timeout) as remaining:
+                result = self._janus.query_once(
+                    "smartpc_main:evaluate_candidates_json(Input, Timeout, Output)",
+                    {"Input": payload, "Timeout": remaining},
+                )
+        except PrologTimeoutError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - Janus transport error
+            if "time_limit_exceeded" in str(exc):
+                raise PrologTimeoutError("Candidate evaluation exceeded its deadline.") from exc
+            raise PrologEvaluationError("Janus candidate evaluation failed.") from exc
+        if not result or not result.get("truth") or "Output" not in result:
+            raise PrologEvaluationError("Janus candidate evaluation returned no result.")
+        return str(result["Output"])
 
     def recommend_configurations(
         self,
@@ -657,6 +728,13 @@ class SubprocessPrologEngine(PrologEngine):
             timeout_seconds=bounded_timeout,
         )
         return _parse_evaluation_result(output, engine_mode="subprocess")
+
+    def _run_candidate_batch(self, payload: str, timeout: float) -> str:
+        return self._run_goal(
+            "smartpc_main:evaluate_candidates_stdin_json",
+            stdin_text=payload,
+            timeout_seconds=timeout,
+        )
 
     def recommend_configurations(
         self,

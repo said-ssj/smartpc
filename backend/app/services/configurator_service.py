@@ -110,52 +110,13 @@ class ConfiguratorService:
 
         for item in request.items:
             product = products_by_id.get(item.product_id)
-            if product is None:
-                raise AppError(
-                    f"El producto '{item.product_id}' no existe en el catálogo.",
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    code="configurator_product_not_found",
-                )
-            if not product.activo:
-                raise AppError(
-                    f"El producto '{product.nombre}' no está activo para el configurador.",
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    code="product_inactive",
-                )
-
-            classification = classify_category(
-                product.categoria.slug if product.categoria else None,
-                product.categoria.nombre if product.categoria else None,
-            )
-            if not classification.is_pc_component or classification.role is None:
-                raise AppError(
-                    f"El producto '{product.nombre}' pertenece a una categoría no admitida "
-                    "en el configurador de PC (periférico u otro).",
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    code="peripheral_not_allowed",
-                )
-
-            if classification.role != item.role:
-                raise AppError(
-                    f"El producto '{product.nombre}' corresponde al rol "
-                    f"'{classification.role.value}', no a '{item.role.value}'.",
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    code="product_role_mismatch",
-                )
-
-            raw_eav_rows = _extract_raw_eav_rows(product)
-            normalized = build_normalized_component_from_eav(
-                product_id=product.id,
-                role=classification.role,
-                raw_eav_rows=raw_eav_rows,
-                quantity=item.quantity,
-                name=product.nombre,
-                certified_evidence=False,
-            )
+            normalized = self._normalize_item(item, product)
+            assert product is not None
+            classification_role = normalized.role
             normalized_components.append(normalized)
 
             ram_kit_meta: RamKitMetadataDto | None = None
-            if classification.role == ComponentRole.RAM:
+            if classification_role == ComponentRole.RAM:
                 ram_kit_meta = _build_ram_kit_metadata(normalized, item.quantity)
                 if ram_kit_meta.limitation_note:
                     limitations.append(ram_kit_meta.limitation_note)
@@ -169,7 +130,7 @@ class ConfiguratorService:
             selected_dtos.append(
                 ConfiguratorSelectedItemDto(
                     product_id=product.id,
-                    role=classification.role,
+                    role=classification_role,
                     quantity=item.quantity,
                     sku=product.sku,
                     nombre=product.nombre,
@@ -249,6 +210,109 @@ class ConfiguratorService:
             missing_data=list(prolog_result.missing_data),
             limitations=list(dict.fromkeys(limitations)),
             power_summary=build_power_summary(normalized_components),
+        )
+
+    def candidate_statuses(
+        self,
+        original_items: list[ConfiguratorItemRequest],
+        candidates: list[tuple[UUID, list[ConfiguratorItemRequest]]],
+        snapshot: CatalogEvaluationSnapshot,
+        *,
+        timeout_seconds: float,
+    ) -> list[VerificationStatus]:
+        self._validate_request_cardinality(original_items)
+        if self._prolog_engine is None:
+            raise AppError(
+                "El motor lógico de compatibilidad (SWI-Prolog) no está disponible.",
+                status_code=503,
+                code="compatibility_engine_unavailable",
+            )
+
+        normalized: dict[tuple[UUID, ComponentRole, int], NormalizedComponent] = {}
+
+        def prepare(item: ConfiguratorItemRequest) -> NormalizedComponent:
+            key = (item.product_id, item.role, item.quantity)
+            if key not in normalized:
+                normalized[key] = self._normalize_item(item, snapshot.products.get(item.product_id))
+            return normalized[key]
+
+        for item in original_items:
+            prepare(item)
+        builds = [
+            (candidate_id, [prepare(item) for item in items]) for candidate_id, items in candidates
+        ]
+        matrix = [
+            ChipsetMatrixEntry(
+                row.socket, row.generacion, row.chipset, bool(row.requiere_actualizacion)
+            )
+            for row in snapshot.chipset_rows
+        ]
+        try:
+            return self._prolog_engine.evaluate_candidates(
+                builds, matrix, timeout_seconds=timeout_seconds
+            )
+        except PrologPayloadTooLargeError as exc:
+            raise AppError(
+                "El filtro excede el tamaño máximo de evaluación.",
+                status_code=400,
+                code="evaluation_payload_too_large",
+            ) from exc
+        except PrologTimeoutError as exc:
+            raise AppError(
+                "No se pudo completar el filtro de compatibilidad. Reintenta.",
+                status_code=504,
+                code="compatibility_engine_timeout",
+            ) from exc
+        except PrologEvaluationError as exc:
+            raise AppError(
+                "El motor lógico no pudo completar el filtro de compatibilidad.",
+                status_code=502,
+                code="compatibility_engine_error",
+            ) from exc
+
+    @staticmethod
+    def _normalize_item(
+        item: ConfiguratorItemRequest, product: Producto | None
+    ) -> NormalizedComponent:
+        if product is None:
+            raise AppError(
+                f"El producto '{item.product_id}' no existe en el catálogo.",
+                status_code=status.HTTP_404_NOT_FOUND,
+                code="configurator_product_not_found",
+            )
+        if not product.activo:
+            raise AppError(
+                f"El producto '{product.nombre}' no está activo para el configurador.",
+                status_code=status.HTTP_400_BAD_REQUEST,
+                code="product_inactive",
+            )
+
+        classification = classify_category(
+            product.categoria.slug if product.categoria else None,
+            product.categoria.nombre if product.categoria else None,
+        )
+        if not classification.is_pc_component or classification.role is None:
+            raise AppError(
+                f"El producto '{product.nombre}' pertenece a una categoría no admitida "
+                "en el configurador de PC (periférico u otro).",
+                status_code=status.HTTP_400_BAD_REQUEST,
+                code="peripheral_not_allowed",
+            )
+
+        if classification.role != item.role:
+            raise AppError(
+                f"El producto '{product.nombre}' corresponde al rol "
+                f"'{classification.role.value}', no a '{item.role.value}'.",
+                status_code=status.HTTP_400_BAD_REQUEST,
+                code="product_role_mismatch",
+            )
+        return build_normalized_component_from_eav(
+            product_id=product.id,
+            role=classification.role,
+            raw_eav_rows=_extract_raw_eav_rows(product),
+            quantity=item.quantity,
+            name=product.nombre,
+            certified_evidence=False,
         )
 
     def _validate_request_cardinality(self, items: list[ConfiguratorItemRequest]) -> None:

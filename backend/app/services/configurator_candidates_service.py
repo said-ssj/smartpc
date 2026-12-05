@@ -17,7 +17,6 @@ from app.schemas.configurator import (
     ConfiguratorCandidateDto,
     ConfiguratorCandidatesRequest,
     ConfiguratorCandidatesResponse,
-    ConfiguratorEvaluateRequest,
     ConfiguratorItemRequest,
 )
 from app.services.catalog_service import CatalogService
@@ -41,14 +40,7 @@ class ConfiguratorCandidatesService:
             products={p.id: p for p in products},
             chipset_rows=self.repository.fetch_chipset_matrix(),
         )
-        # Validate the original selection too; invalid IDs/roles/cardinality must not be ignored.
-        self.evaluator.evaluate(
-            ConfiguratorEvaluateRequest(items=request.items),
-            catalog_snapshot=snapshot,
-            timeout_seconds=self._remaining(deadline),
-        )
-        visible: list[ConfiguratorCandidateDto] = []
-        hidden = 0
+        options = []
         needle = request.q.strip().casefold()
         for product in products:
             role = classify_category(product.categoria.slug, product.categoria.nombre).role
@@ -79,24 +71,19 @@ class ConfiguratorCandidatesService:
                     items.append(ConfiguratorItemRequest(product_id=product.id, role=role))
             if len(items) > MAX_CONFIGURATOR_ITEMS:
                 continue
-            evaluation = self.evaluator.evaluate(
-                ConfiguratorEvaluateRequest(items=items),
-                catalog_snapshot=snapshot,
-                timeout_seconds=self._remaining(deadline),
-            )
-            # An unrelated conflict in an imported draft must not hide every candidate.
-            relevant = [r for r in evaluation.rules if str(product.id) in r.component_ids]
-            if any(
-                r.status == VerificationStatus.INCOMPATIBLE or r.logical_conclusion == "CONFLICTO"
-                for r in relevant
-            ):
+            options.append((product, items))
+        verdicts = self.evaluator.candidate_statuses(
+            request.items,
+            [(product.id, items) for product, items in options],
+            snapshot,
+            timeout_seconds=self._remaining(deadline),
+        )
+        visible: list[ConfiguratorCandidateDto] = []
+        hidden = 0
+        for (product, _), verdict in zip(options, verdicts, strict=True):
+            if verdict == VerificationStatus.INCOMPATIBLE:
                 hidden += 1
                 continue
-            verdict = (
-                VerificationStatus.CONDICIONAL
-                if any(r.status == VerificationStatus.CONDICIONAL for r in relevant)
-                else VerificationStatus.POR_VERIFICAR
-            )
             card = self.catalog.to_product_list_item(
                 product, has_sheet=bool(product.valores_atributo)
             )
