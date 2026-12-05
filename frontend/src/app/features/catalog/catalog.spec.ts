@@ -114,7 +114,7 @@ describe('SmartPC Catalog UI (Phase 3)', () => {
     const el = fixture.nativeElement as HTMLElement;
     expect(el.textContent).toContain('Fixture CPU Model');
     expect(el.textContent).toContain('PEN 1299.95');
-    expect(el.textContent).toContain('Por verificar');
+    expect(el.textContent).not.toContain('Por verificar');
     httpMock.verify();
   });
 
@@ -233,8 +233,7 @@ describe('SmartPC Catalog UI (Phase 3)', () => {
 
     const el = fixture.nativeElement as HTMLElement;
     expect(el.textContent).toContain('Fixture Peripheral Keyboard');
-    expect(el.textContent).toContain('Sin ficha técnica');
-    expect(el.textContent).toContain('No se completan campos con valores estimados ni inventados');
+    expect(el.textContent).toContain('Sin especificaciones técnicas disponibles.');
 
     // Simulate broken remote RYA Storage image load error
     const img = el.querySelector('.gallery__stage img') as HTMLImageElement;

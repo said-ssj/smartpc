@@ -134,27 +134,12 @@
 
     <section class="card sheet" aria-labelledby="sheet-heading">
       <div class="sheet__header">
-        <div>
-          <h2 id="sheet-heading" class="sheet__title">Ficha técnica pública (EAV)</h2>
-          <p class="sheet__origin">
-            Origen de datos: <code>{{ prod.ficha_tecnica.origen_datos }}</code>
-          </p>
-        </div>
+        <h2 id="sheet-heading" class="sheet__title">Ficha técnica</h2>
 
         @if (prod.ficha_tecnica.estado_revision === 'POR_VERIFICAR') {
           <app-status-badge label="Por verificar" tone="warning" />
-        } @else {
-          <app-status-badge label="Sin ficha técnica" tone="info" />
         }
       </div>
-
-      <p class="sheet__notice">
-        {{
-          prod.ficha_tecnica.estado_revision === 'POR_VERIFICAR'
-            ? 'Ficha comercial por verificar. No certifica compatibilidad.'
-            : 'Sin especificaciones registradas.'
-        }}
-      </p>
 
       @if (prod.ficha_tecnica.atributos.length > 0) {
         <div class="sheet__table-wrap">
@@ -163,7 +148,6 @@
               <tr>
                 <th scope="col">Especificación</th>
                 <th scope="col">Valor</th>
-                <th scope="col">Observaciones</th>
               </tr>
             </thead>
             <tbody>
@@ -175,16 +159,14 @@
                       <div class="metric-tag">{{ attr.tipo_metrica_potencia }}</div>
                     }
                   </td>
-                  <td>{{ formatAttributeValue(attr) }}</td>
                   <td>
+                    {{ formatAttributeValue(attr) }}
                     @if (attr.notas_conversion.length > 0) {
                       <ul class="notes-list">
                         @for (note of attr.notas_conversion; track note) {
                           <li>{{ note }}</li>
                         }
                       </ul>
-                    } @else {
-                      <span class="muted">—</span>
                     }
                   </td>
                 </tr>
@@ -193,10 +175,7 @@
           </table>
         </div>
       } @else {
-        <p class="sheet__empty">
-          No hay especificaciones técnicas públicas registradas para este producto. No se completan
-          campos con valores estimados ni inventados.
-        </p>
+        <p class="sheet__empty">Sin especificaciones técnicas disponibles.</p>
       }
     </section>
   }

@@ -3,9 +3,7 @@
     <div>
       <h1 class="catalog__title">Catálogo de componentes y periféricos</h1>
       <p class="catalog__subtitle">
-        Explora las piezas para tu próximo equipo. Los precios referenciales se muestran en PEN y
-        las fichas comerciales permanecen en estado
-        <strong>Por verificar</strong>.
+        Explora las piezas para tu próximo equipo. Los precios referenciales se muestran en PEN.
       </p>
     </div>
   </header>
@@ -293,12 +291,6 @@
                     <span class="product-card__price">
                       {{ product.moneda_referencia }} {{ product.precio_base }}
                     </span>
-
-                    @if (product.estado_revision_tecnica === 'POR_VERIFICAR') {
-                      <app-status-badge label="Por verificar" tone="warning" />
-                    } @else {
-                      <app-status-badge label="Sin ficha" tone="info" />
-                    }
                   </div>
                 </div>
               </article>

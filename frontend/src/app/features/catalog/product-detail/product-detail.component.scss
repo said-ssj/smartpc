@@ -213,21 +213,6 @@
   font-size: 1.2rem;
 }
 
-.sheet__origin {
-  margin: 0.2rem 0 0;
-  font-size: 0.83rem;
-  color: var(--text-secondary);
-}
-
-.sheet__notice {
-  margin: 0 0 1rem;
-  padding: 0.75rem 1rem;
-  border-radius: 8px;
-  background-color: var(--status-warn-bg);
-  color: var(--status-warn-text);
-  font-size: 0.9rem;
-}
-
 .sheet__table-wrap {
   overflow-x: auto;
 }
