@@ -24,7 +24,7 @@ h3 {
 .stats,
 .fields {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
   gap: 0.75rem;
   align-items: end;
 }
@@ -35,20 +35,85 @@ h3 {
 }
 label {
   display: grid;
+  min-width: 0;
   gap: 0.3rem;
-  font-size: 0.85rem;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text-primary);
 }
+
+.fields input:not([type='checkbox']),
+.fields select {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.5rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 400;
+}
+
+.fields select {
+  cursor: pointer;
+}
+
 label.check {
   display: flex;
   align-items: center;
+  gap: 0.5rem;
   min-height: 2.5rem;
+
+  input {
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+    margin: 0;
+    accent-color: var(--accent);
+  }
 }
+
+.filters,
 .editor {
   display: grid;
-  gap: 0.85rem;
+  gap: 1rem;
 }
-.editor > button {
-  justify-self: start;
+
+.filters .actions {
+  justify-content: flex-end;
+}
+
+.editor__section {
+  display: grid;
+  gap: 0.75rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border-divider);
+
+  h3,
+  p {
+    margin: 0;
+  }
+
+  p {
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+  }
+}
+
+.editor__rule {
+  padding: 0.75rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background-color: var(--bg-alt);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+}
+
+.editor > .actions {
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border-divider);
 }
 .table-wrap {
   overflow: auto;

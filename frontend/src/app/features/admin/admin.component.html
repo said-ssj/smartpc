@@ -55,42 +55,46 @@
         </section>
       }
       @case ('products') {
-        <form class="panel fields" (ngSubmit)="reload()">
-          <label
-            >Buscar<input name="q" [(ngModel)]="q" maxlength="120" placeholder="Nombre o SKU"
-          /></label>
-          <label
-            >Categoría<select name="category" [(ngModel)]="category">
-              <option value="">Todas</option>
-              @for (c of catalog.categories; track c.id) {
-                <option [value]="c.id">{{ c.nombre }}</option>
-              }
-            </select></label
-          >
-          <label
-            >Marca<select name="brand" [(ngModel)]="brand">
-              <option value="">Todas</option>
-              @for (b of catalog.brands; track b.id) {
-                <option [value]="b.id">{{ b.nombre }}</option>
-              }
-            </select></label
-          >
-          <label
-            >Estado<select name="active" [(ngModel)]="active">
-              <option value="">Todos</option>
-              <option value="true">Activos</option>
-              <option value="false">Inactivos</option>
-            </select></label
-          >
-          <button class="btn" [disabled]="busy()">Buscar</button>
-          <button
-            type="button"
-            class="btn btn--secondary"
-            [disabled]="busy()"
-            (click)="editProduct()"
-          >
-            Nuevo producto
-          </button>
+        <form class="panel filters" (ngSubmit)="reload()">
+          <div class="fields">
+            <label
+              >Buscar<input name="q" [(ngModel)]="q" maxlength="120" placeholder="Nombre o SKU"
+            /></label>
+            <label
+              >Categoría<select name="category" [(ngModel)]="category">
+                <option value="">Todas</option>
+                @for (c of catalog.categories; track c.id) {
+                  <option [value]="c.id">{{ c.nombre }}</option>
+                }
+              </select></label
+            >
+            <label
+              >Marca<select name="brand" [(ngModel)]="brand">
+                <option value="">Todas</option>
+                @for (b of catalog.brands; track b.id) {
+                  <option [value]="b.id">{{ b.nombre }}</option>
+                }
+              </select></label
+            >
+            <label
+              >Estado<select name="active" [(ngModel)]="active">
+                <option value="">Todos</option>
+                <option value="true">Activos</option>
+                <option value="false">Inactivos</option>
+              </select></label
+            >
+          </div>
+          <div class="actions">
+            <button class="btn" type="submit" [disabled]="busy()">Buscar</button>
+            <button
+              type="button"
+              class="btn btn--secondary"
+              [disabled]="busy()"
+              (click)="editProduct()"
+            >
+              Nuevo producto
+            </button>
+          </div>
         </form>
         @if (product; as item) {
           <form #productForm="ngForm" class="panel editor" (ngSubmit)="saveProduct()">
@@ -156,37 +160,45 @@
               >
             </div>
             @if (productCategory; as category) {
-              <h3>Ficha técnica {{ category.rol ? '· ' + category.rol : '' }}</h3>
-              <p>
-                Completa los datos que puedas respaldar. La revisión de la ficha se registra en el
-                panel y la compatibilidad se evalúa al armar la PC.
-              </p>
-              <div class="fields">
-                @for (spec of category.specs; track spec.code) {
-                  <label
-                    >{{ spec.label }} {{ spec.unit ? '(' + spec.unit + ')' : '' }}
-                    @if (spec.type === 'BOOLEANO') {
-                      <select [name]="spec.code" [(ngModel)]="item.specs[spec.code]">
-                        <option [ngValue]="null">Sin dato</option>
-                        <option [ngValue]="true">Sí</option>
-                        <option [ngValue]="false">No</option>
-                      </select>
-                    } @else {
-                      <input
-                        [name]="spec.code"
-                        [(ngModel)]="item.specs[spec.code]"
-                        [attr.inputmode]="spec.type === 'NUMERO' ? 'decimal' : null"
-                        maxlength="500"
-                      />
-                    }
-                  </label>
-                }
-              </div>
+              <section class="editor__section" aria-labelledby="technical-title">
+                <h3 id="technical-title">
+                  Ficha técnica {{ category.rol ? '· ' + category.rol : '' }}
+                </h3>
+                <p>
+                  Completa los datos que puedas respaldar. La revisión de la ficha se registra en el
+                  panel y la compatibilidad se evalúa al armar la PC.
+                </p>
+                <div class="fields">
+                  @for (spec of category.specs; track spec.code) {
+                    <label
+                      >{{ spec.label }} {{ spec.unit ? '(' + spec.unit + ')' : '' }}
+                      @if (spec.type === 'BOOLEANO') {
+                        <select [name]="spec.code" [(ngModel)]="item.specs[spec.code]">
+                          <option [ngValue]="null">Sin dato</option>
+                          <option [ngValue]="true">Sí</option>
+                          <option [ngValue]="false">No</option>
+                        </select>
+                      } @else {
+                        <input
+                          [name]="spec.code"
+                          [(ngModel)]="item.specs[spec.code]"
+                          [attr.inputmode]="spec.type === 'NUMERO' ? 'decimal' : null"
+                          maxlength="500"
+                        />
+                      }
+                    </label>
+                  }
+                </div>
+              </section>
             }
-            <button class="btn" [disabled]="busy() || productForm.invalid">Guardar producto</button>
-            <button type="button" class="btn btn--secondary" (click)="product = null">
-              Cancelar
-            </button>
+            <div class="actions">
+              <button class="btn" type="submit" [disabled]="busy() || productForm.invalid">
+                Guardar producto
+              </button>
+              <button type="button" class="btn btn--secondary" (click)="product = null">
+                Cancelar
+              </button>
+            </div>
           </form>
         }
         <div class="panel table-wrap">
@@ -288,63 +300,79 @@
                 ><input name="active" type="checkbox" [(ngModel)]="item.activo" /> Activo</label
               >
             </div>
-            <h3>Reglas de reparto</h3>
-            @for (rule of item.reglas; track rule; let i = $index) {
-              <div class="fields">
-                <label
-                  >Rol<select [name]="'role' + i" [(ngModel)]="rule.tipo_componente_codigo">
-                    @for (role of roles; track role) {
-                      <option [value]="role">{{ role }}</option>
-                    }
-                  </select></label
+            <section class="editor__section" aria-labelledby="rules-title">
+              <h3 id="rules-title">Reglas de reparto</h3>
+              @for (rule of item.reglas; track rule; let i = $index) {
+                <div class="fields editor__rule">
+                  <label
+                    >Rol<select [name]="'role' + i" [(ngModel)]="rule.tipo_componente_codigo">
+                      @for (role of roles; track role) {
+                        <option [value]="role">{{ role }}</option>
+                      }
+                    </select></label
+                  >
+                  <label
+                    >Mínimo %<input
+                      [name]="'l' + i"
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.01"
+                      [(ngModel)]="rule.porcentaje_min"
+                  /></label>
+                  <label
+                    >Máximo %<input
+                      [name]="'h' + i"
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.01"
+                      [(ngModel)]="rule.porcentaje_max"
+                  /></label>
+                  <label
+                    >Prioridad<input
+                      [name]="'p' + i"
+                      type="number"
+                      min="1"
+                      max="100"
+                      [(ngModel)]="rule.prioridad"
+                  /></label>
+                  <label class="check"
+                    ><input
+                      [name]="'required' + i"
+                      type="checkbox"
+                      [(ngModel)]="rule.obligatorio"
+                    />
+                    Obligatorio</label
+                  >
+                  <button
+                    type="button"
+                    class="btn btn--secondary"
+                    (click)="item.reglas.splice(i, 1)"
+                  >
+                    Quitar regla
+                  </button>
+                </div>
+              }
+              <div class="actions">
+                <button
+                  type="button"
+                  class="btn btn--secondary"
+                  [disabled]="item.reglas.length >= 7"
+                  (click)="addRule(item)"
                 >
-                <label
-                  >Mínimo %<input
-                    [name]="'l' + i"
-                    type="number"
-                    min="0"
-                    max="100"
-                    step="0.01"
-                    [(ngModel)]="rule.porcentaje_min"
-                /></label>
-                <label
-                  >Máximo %<input
-                    [name]="'h' + i"
-                    type="number"
-                    min="0"
-                    max="100"
-                    step="0.01"
-                    [(ngModel)]="rule.porcentaje_max"
-                /></label>
-                <label
-                  >Prioridad<input
-                    [name]="'p' + i"
-                    type="number"
-                    min="1"
-                    max="100"
-                    [(ngModel)]="rule.prioridad"
-                /></label>
-                <label class="check"
-                  ><input [name]="'required' + i" type="checkbox" [(ngModel)]="rule.obligatorio" />
-                  Obligatorio</label
-                >
-                <button type="button" class="btn btn--secondary" (click)="item.reglas.splice(i, 1)">
-                  Quitar regla
+                  Añadir regla
                 </button>
               </div>
-            }
-            <button
-              type="button"
-              class="btn btn--secondary"
-              [disabled]="item.reglas.length >= 7"
-              (click)="addRule(item)"
-            >
-              Añadir regla
-            </button>
-            <button class="btn" [disabled]="busy() || profileForm.invalid">Guardar perfil</button>
-            <button type="button" class="btn btn--secondary" (click)="profile = null">
-              Cancelar
-            </button>
+            </section>
+            <div class="actions">
+              <button class="btn" type="submit" [disabled]="busy() || profileForm.invalid">
+                Guardar perfil
+              </button>
+              <button type="button" class="btn btn--secondary" (click)="profile = null">
+                Cancelar
+              </button>
+            </div>
           </form>
         }
         <div class="panel table-wrap">
