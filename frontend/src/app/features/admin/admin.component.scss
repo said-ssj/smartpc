@@ -46,26 +46,66 @@ label {
 .fields select {
   width: 100%;
   min-width: 0;
-  min-height: 2.5rem;
-  padding: 0.5rem 0.65rem;
+  min-height: 2.75rem;
+  padding: 0.55rem 0.75rem;
   border: 1px solid var(--border-subtle);
   border-radius: 8px;
-  background-color: var(--bg-surface);
+  background-color: var(--bg-alt);
   color: var(--text-primary);
   font: inherit;
   font-size: 0.9rem;
   font-weight: 400;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease;
+
+  &:hover {
+    border-color: var(--text-muted);
+  }
+
+  &:focus {
+    border-color: var(--accent);
+    background-color: var(--bg-surface);
+  }
 }
 
 .fields select {
+  appearance: none;
+  padding-inline-end: 2rem;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--accent) 50%),
+    linear-gradient(135deg, var(--accent) 50%, transparent 50%);
+  background-position:
+    right 1rem center,
+    right 0.7rem center;
+  background-size: 0.3rem 0.3rem;
+  background-repeat: no-repeat;
   cursor: pointer;
+}
+
+@media (forced-colors: active) {
+  .fields select {
+    appearance: auto;
+    padding-inline-end: 0.75rem;
+    background-image: none;
+  }
 }
 
 label.check {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  min-height: 2.5rem;
+  min-height: 2.75rem;
+  padding: 0.45rem 0.75rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background-color: var(--bg-alt);
+  cursor: pointer;
+
+  &:has(input:checked) {
+    border-color: var(--accent);
+    background-color: var(--color-accent-soft);
+  }
 
   input {
     flex: none;
@@ -73,6 +113,7 @@ label.check {
     height: 1rem;
     margin: 0;
     accent-color: var(--accent);
+    cursor: pointer;
   }
 }
 
